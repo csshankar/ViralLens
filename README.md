@@ -1,6 +1,6 @@
 # ViralLens — Private, Grounded, Version-Aware Document Q&A
 
-ViralLens is a full-stack document intelligence and Q&A workspace (`Next.js` + `Tailwind CSS` frontend, `Express` backend, `FastAPI` Python table-aware parser, `PostgreSQL + pgvector`, local `Ollama` embeddings, and `Gemini` synthesis) built for high-trust queries where citations, version currency, and verified deletion matter.
+ViralLens is a full-stack document intelligence and Q&A workspace (`Next.js` + `Tailwind CSS` frontend, `Express` backend, `FastAPI` Python table-aware parser, `PostgreSQL + pgvector` on Neon or Docker, `Gemini` or local `Ollama` embeddings, and `Gemini` synthesis) built for high-trust queries where citations, version currency, and verified deletion matter.
 
 ---
 
@@ -12,6 +12,7 @@ ViralLens is a full-stack document intelligence and Q&A workspace (`Next.js` + `
 - **Table-Aware PDF & Office Parsing**: Supports `.pdf`, `.docx`, `.xlsx`, `.csv`, `.md`, and `.txt` (up to 50 MB). Preserves bordered and borderless PDF tables as Markdown tables with repeated headers across splits and deduplicates table regions from prose.
 - **Document Discovery**: Generates document type classification, summary, key topics, clickable section outlines, and starter questions (`GeminiLlmProvider` with deterministic heuristic fallback).
 - **Verified Hard Delete**: Permanently purges database rows (`document_chunks`, `document_versions`, `documents`), disk files, and scrubs quoted excerpts from stored `messages.citations` JSONB (`[Source permanently deleted by user]`), returning a structured `HardDeleteReceipt`.
+- **BYOK Gemini API Key, Dark Mode & Live Health Diagnostics**: Users can supply their own Gemini key via Settings (`X-Gemini-Api-Key` stored in browser `localStorage`), switch between System/Light/Dark themes, and run a live `Test Key & Quota` check (`/api/health?verify=1`) covering Database, Parser, Embeddings, and Chat LLM.
 
 ---
 
@@ -21,8 +22,22 @@ ViralLens is a full-stack document intelligence and Q&A workspace (`Next.js` + `
 
 - **Node.js** 20+ and **npm**
 - **Python** 3.11+
-- **Docker Desktop** (for `pgvector/pgvector:pg16`)
-- **Ollama** (for local `embeddinggemma` 768-dim embeddings, or local chat when `LLM_PROVIDER=ollama`)
+- **PostgreSQL 16 + `pgvector`**: **Neon Postgres** (`DATABASE_URL` / `DATABASE_URL_UNPOOLED`) **or** **Docker Desktop** (for local `pgvector/pgvector:pg16`)
+- **AI Provider**:
+  - **Cloud / Production (Default)**: `GEMINI_API_KEY` (`EMBEDDING_PROVIDER=gemini` using `gemini-embedding-001` at 768 dims, `LLM_PROVIDER=gemini` using `gemini-3.5-flash-lite`) — or users can enter their own BYOK key in Settings
+  - **Local (Optional)**: **Ollama** (`EMBEDDING_PROVIDER=ollama` with `embeddinggemma`, and optionally `LLM_PROVIDER=ollama`)
+
+### Deploying on Vercel Services + Neon
+
+`vercel.json` configures three Vercel services (`web`, `api`, `parser`) under one domain with an internal service binding (`PARSER_URL` from `api` -> `parser`).
+
+Required Vercel Environment Variables:
+- `DATABASE_URL` (Neon pooled connection string; `sslmode` is normalized to `verify-full` automatically)
+- `DATABASE_URL_UNPOOLED` (optional, recommended for `runMigrations`)
+- `GEMINI_API_KEY` (server fallback key; users may also supply a BYOK key in Settings)
+- `JWT_SECRET` (strong random secret, 16+ chars)
+- `EMBEDDING_PROVIDER=gemini` and `LLM_PROVIDER=gemini`
+- **Do NOT set `PARSER_URL` manually in Vercel Environment Variables** — Vercel injects it automatically from the `parser` service binding in `vercel.json`. Setting `PARSER_URL=http://127.0.0.1:8001` will break production PDF uploads with `fetch failed`.
 
 ### Option A: One-Command Start (Recommended)
 
