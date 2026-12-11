@@ -25,7 +25,7 @@ export function signSessionToken(user: AuthUser): string {
 export function setSessionCookie(res: Response, token: string): void {
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: env.COOKIE_SECURE ? "none" : "lax",
     secure: env.COOKIE_SECURE,
     path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000,
@@ -35,7 +35,7 @@ export function setSessionCookie(res: Response, token: string): void {
 export function clearSessionCookie(res: Response): void {
   res.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: env.COOKIE_SECURE ? "none" : "lax",
     secure: env.COOKIE_SECURE,
     path: "/",
   });

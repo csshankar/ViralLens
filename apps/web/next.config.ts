@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@docvault/shared"],
+  transpilePackages: ["@virallens/shared"],
 };
 
 export default nextConfig;
