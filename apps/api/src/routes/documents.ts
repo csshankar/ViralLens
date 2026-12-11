@@ -68,9 +68,10 @@ export function createDocumentsRouter(deps: {
         size: req.file.size,
       };
       const title = typeof req.body?.title === "string" ? req.body.title : undefined;
+      const geminiApiKey = req.header("x-gemini-api-key") || undefined;
       const document = targetId
-        ? await deps.ingestion.uploadNewVersion(req.user!.id, targetId, fileInput)
-        : await deps.ingestion.createDocumentAndIngest(req.user!.id, title, fileInput);
+        ? await deps.ingestion.uploadNewVersion(req.user!.id, targetId, fileInput, geminiApiKey)
+        : await deps.ingestion.createDocumentAndIngest(req.user!.id, title, fileInput, geminiApiKey);
       res.status(201).json({ document });
     } catch (err) {
       if (req.file?.path) await fs.promises.unlink(req.file.path).catch(() => {});

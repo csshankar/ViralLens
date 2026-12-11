@@ -87,7 +87,8 @@ export class QaService {
 
   async askQuestion(
     userId: string,
-    input: AskQuestionRequest
+    input: AskQuestionRequest,
+    geminiApiKey?: string
   ): Promise<{ conversation: ConversationSummary; userMessage: ChatMessage; assistantMessage: ChatMessage }> {
     const loadHistory = async (): Promise<{ title: string; history: MessageRow[] }> => {
       if (!input.conversationId) {
@@ -138,6 +139,7 @@ export class QaService {
         queryText: input.question,
         scope: input.scope,
         limit: 8,
+        geminiApiKey,
       }),
     ]);
 
@@ -166,11 +168,14 @@ export class QaService {
         tableTitle: r.tableTitle,
         content: r.content,
       }));
-      const raw = await this.llm.generateGroundedAnswer({
-        question: input.question,
-        history: historyRows.map((m) => ({ role: m.role, content: m.content })),
-        sources: llmSources,
-      });
+      const raw = await this.llm.generateGroundedAnswer(
+        {
+          question: input.question,
+          history: historyRows.map((m) => ({ role: m.role, content: m.content })),
+          sources: llmSources,
+        },
+        geminiApiKey
+      );
       ({ status, answerMarkdown, citations, unverifiedWarning } = this.verifyCitations(
         raw.status,
         raw.answerMarkdown,

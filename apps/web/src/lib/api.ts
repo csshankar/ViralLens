@@ -10,14 +10,36 @@ import {
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
+export const BYOK_STORAGE_KEY = "virallens_gemini_api_key";
+
+export function getStoredGeminiKey(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(BYOK_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredGeminiKey(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const trimmed = key.trim();
+    if (trimmed) window.localStorage.setItem(BYOK_STORAGE_KEY, trimmed);
+    else window.localStorage.removeItem(BYOK_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const userGeminiKey = getStoredGeminiKey();
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: "include",
     headers: {
-      ...(init?.body instanceof FormData
-        ? {}
-        : { "Content-Type": "application/json" }),
+      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(userGeminiKey ? { "X-Gemini-Api-Key": userGeminiKey } : {}),
       ...(init?.headers || {}),
     },
   });

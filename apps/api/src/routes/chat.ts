@@ -74,7 +74,11 @@ export function createChatRouter(qa: QaService): Router {
         return;
       }
 
-      const result = await qa.askQuestion(req.user!.id, parsed.data);
+      const result = await qa.askQuestion(
+        req.user!.id,
+        parsed.data,
+        req.header("x-gemini-api-key") || undefined
+      );
       res.json(result);
     } catch (err) {
       next(err);

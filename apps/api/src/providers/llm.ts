@@ -28,18 +28,24 @@ export interface RawGroundedAnswer {
 }
 
 export interface LlmProvider {
-  generateDocumentIntelligence(input: {
-    title: string;
-    fileName: string;
-    outline: OutlineItem[];
-    sampleChunks: string[];
-  }): Promise<GeneratedIntelligence>;
-  generateGroundedAnswer(input: {
-    question: string;
-    history: Array<{ role: "user" | "assistant"; content: string }>;
-    sources: RetrievedSourceForLlm[];
-  }): Promise<RawGroundedAnswer>;
-  checkHealth(): Promise<{ ok: boolean; detail: string }>;
+  generateDocumentIntelligence(
+    input: {
+      title: string;
+      fileName: string;
+      outline: OutlineItem[];
+      sampleChunks: string[];
+    },
+    apiKeyOverride?: string
+  ): Promise<GeneratedIntelligence>;
+  generateGroundedAnswer(
+    input: {
+      question: string;
+      history: Array<{ role: "user" | "assistant"; content: string }>;
+      sources: RetrievedSourceForLlm[];
+    },
+    apiKeyOverride?: string
+  ): Promise<RawGroundedAnswer>;
+  checkHealth(apiKeyOverride?: string): Promise<{ ok: boolean; detail: string }>;
 }
 
 const INTELLIGENCE_RESPONSE_SCHEMA = {
@@ -134,13 +140,22 @@ export class GeminiLlmProvider implements LlmProvider {
     this.client = apiKey ? new GoogleGenAI({ apiKey }) : null;
   }
 
-  async generateDocumentIntelligence(input: {
-    title: string;
-    fileName: string;
-    outline: OutlineItem[];
-    sampleChunks: string[];
-  }): Promise<GeneratedIntelligence> {
-    if (!this.client) return buildFallbackIntelligence(input);
+  private getClient(apiKeyOverride?: string): GoogleGenAI | null {
+    const key = apiKeyOverride?.trim();
+    return key ? new GoogleGenAI({ apiKey: key }) : this.client;
+  }
+
+  async generateDocumentIntelligence(
+    input: {
+      title: string;
+      fileName: string;
+      outline: OutlineItem[];
+      sampleChunks: string[];
+    },
+    apiKeyOverride?: string
+  ): Promise<GeneratedIntelligence> {
+    const client = this.getClient(apiKeyOverride);
+    if (!client) return buildFallbackIntelligence(input);
 
     const outlineText = input.outline.length
       ? input.outline.slice(0, 25).map((o) => `- ${"  ".repeat(o.level - 1)}${o.title} (p.${o.page ?? "?"})`).join("\n")
@@ -153,7 +168,7 @@ export class GeminiLlmProvider implements LlmProvider {
     ].join("\n");
 
     try {
-      const response = await this.client.models.generateContent({
+      const response = await client.models.generateContent({
         model: this.model,
         contents: prompt,
         config: { temperature: 0.1, responseMimeType: "application/json", responseSchema: INTELLIGENCE_RESPONSE_SCHEMA },
@@ -172,13 +187,17 @@ export class GeminiLlmProvider implements LlmProvider {
     }
   }
 
-  async generateGroundedAnswer(input: {
-    question: string;
-    history: Array<{ role: "user" | "assistant"; content: string }>;
-    sources: RetrievedSourceForLlm[];
-  }): Promise<RawGroundedAnswer> {
-    if (!this.client) {
-      throw new Error("GEMINI_API_KEY is not configured in .env. Set GEMINI_API_KEY (or switch LLM_PROVIDER=ollama) to answer questions.");
+  async generateGroundedAnswer(
+    input: {
+      question: string;
+      history: Array<{ role: "user" | "assistant"; content: string }>;
+      sources: RetrievedSourceForLlm[];
+    },
+    apiKeyOverride?: string
+  ): Promise<RawGroundedAnswer> {
+    const client = this.getClient(apiKeyOverride);
+    if (!client) {
+      throw new Error("GEMINI_API_KEY is not configured. Add your Gemini API key in Settings or .env.");
     }
     const sourcesText = input.sources.map(buildSourceBlock).join("\n\n");
     const recentHistory = input.history.slice(-4).map((m) => `${m.role.toUpperCase()}: ${m.content}`).join("\n");
@@ -191,7 +210,7 @@ export class GeminiLlmProvider implements LlmProvider {
       "5. Preserve exact numbers, units, and Markdown tables when citing tabular data.",
     ].join("\n");
 
-    const response = await this.client.models.generateContent({
+    const response = await client.models.generateContent({
       model: this.model,
       contents: [recentHistory ? `RECENT CONVERSATION:\n${recentHistory}\n` : "", `SOURCES:\n${sourcesText}`, `USER QUESTION: ${input.question}`].filter(Boolean).join("\n"),
       config: { systemInstruction, temperature: 0.0, responseMimeType: "application/json", responseSchema: ANSWER_RESPONSE_SCHEMA },
@@ -199,10 +218,15 @@ export class GeminiLlmProvider implements LlmProvider {
     return parseRawAnswer(response.text);
   }
 
-  async checkHealth(): Promise<{ ok: boolean; detail: string }> {
-    return !this.apiKey || this.apiKey === "your-gemini-api-key-here"
-      ? { ok: false, detail: "GEMINI_API_KEY not configured" }
-      : { ok: true, detail: `Configured (${this.model})` };
+  async checkHealth(apiKeyOverride?: string): Promise<{ ok: boolean; detail: string }> {
+    const key = apiKeyOverride?.trim() || this.apiKey;
+    if (!key || key === "your-gemini-api-key-here") {
+      return { ok: false, detail: "GEMINI_API_KEY not configured" };
+    }
+    return {
+      ok: true,
+      detail: apiKeyOverride?.trim() ? `Configured (BYOK · ${this.model})` : `Configured (${this.model})`,
+    };
   }
 }
 

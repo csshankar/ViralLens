@@ -30,7 +30,8 @@ export class IngestionService {
   async createDocumentAndIngest(
     userId: string,
     titleInput: string | undefined,
-    file: UploadedFileInput
+    file: UploadedFileInput,
+    geminiApiKey?: string
   ): Promise<DocumentSummary> {
     const title = titleInput?.trim() || path.parse(file.originalName).name;
     const documentId = crypto.randomUUID();
@@ -64,13 +65,15 @@ export class IngestionService {
       fileName: file.originalName,
       mimeType: file.mimeType,
       storagePath: saved.storagePath,
+      geminiApiKey,
     });
   }
 
   async uploadNewVersion(
     userId: string,
     documentId: string,
-    file: UploadedFileInput
+    file: UploadedFileInput,
+    geminiApiKey?: string
   ): Promise<DocumentSummary> {
     const existing = await this.repo.getDocumentWithVersions(userId, documentId);
     if (!existing) {
@@ -124,6 +127,7 @@ export class IngestionService {
       fileName: file.originalName,
       mimeType: file.mimeType,
       storagePath: saved.storagePath,
+      geminiApiKey,
     });
   }
 
@@ -135,6 +139,7 @@ export class IngestionService {
     fileName: string;
     mimeType: string;
     storagePath: string;
+    geminiApiKey?: string;
   }): Promise<DocumentSummary> {
     try {
       const parsed = await this.parser.parseFile({
@@ -153,13 +158,16 @@ export class IngestionService {
         );
       } else {
         const [vectors, intelligence] = await Promise.all([
-          this.embeddings.embed(parsed.chunks.map((c) => c.content), "document"),
-          this.llm.generateDocumentIntelligence({
-            title: params.title,
-            fileName: params.fileName,
-            outline: parsed.outline,
-            sampleChunks: parsed.chunks.slice(0, 8).map((c) => c.content),
-          }),
+          this.embeddings.embed(parsed.chunks.map((c) => c.content), "document", params.geminiApiKey),
+          this.llm.generateDocumentIntelligence(
+            {
+              title: params.title,
+              fileName: params.fileName,
+              outline: parsed.outline,
+              sampleChunks: parsed.chunks.slice(0, 8).map((c) => c.content),
+            },
+            params.geminiApiKey
+          ),
         ]);
 
         await withTransaction(async (client) => {

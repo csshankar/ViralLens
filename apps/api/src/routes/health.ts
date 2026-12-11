@@ -11,7 +11,7 @@ export function createHealthRouter(deps: {
 }): Router {
   const router = Router();
 
-  router.get("/", async (_req, res) => {
+  router.get("/", async (req, res) => {
     let dbCheck = { ok: false, detail: "Unchecked" };
     try {
       await pool.query("SELECT 1");
@@ -29,10 +29,11 @@ export function createHealthRouter(deps: {
       };
     }
 
+    const geminiApiKey = req.header("x-gemini-api-key") || undefined;
     const [parserCheck, embedCheck, llmCheck] = await Promise.all([
       deps.parser.checkHealth(),
-      deps.embeddings.checkHealth(),
-      deps.llm.checkHealth(),
+      deps.embeddings.checkHealth(geminiApiKey),
+      deps.llm.checkHealth(geminiApiKey),
     ]);
 
     const allOk = dbCheck.ok && parserCheck.ok && embedCheck.ok && llmCheck.ok;
@@ -45,7 +46,7 @@ export function createHealthRouter(deps: {
           ...embedCheck,
           model: deps.embeddings.modelName,
           dimensions: deps.embeddings.dimensions,
-          localOnly: true,
+          localOnly: deps.embeddings.isLocal ?? true,
         },
         llm: llmCheck,
       },

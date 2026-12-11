@@ -44,9 +44,10 @@ export class RetrievalService {
     queryText: string;
     scope?: AskScope;
     limit?: number;
+    geminiApiKey?: string;
   }): Promise<RetrievedChunk[]> {
     const limit = params.limit ?? 8;
-    const [queryVec] = await this.embeddings.embed([params.queryText], "query");
+    const [queryVec] = await this.embeddings.embed([params.queryText], "query", params.geminiApiKey);
     const vecLiteral = `[${queryVec.join(",")}]`;
     const docIds = params.scope?.documentIds?.length ? params.scope.documentIds : null;
     const docTypes = params.scope?.docTypes?.length ? params.scope.docTypes : null;
