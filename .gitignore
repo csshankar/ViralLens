@@ -13,3 +13,4 @@ apps/parser/**/__pycache__/
 *.tsbuildinfo
 .pytest_cache/
 .DS_Store
+.neon

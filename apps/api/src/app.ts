@@ -6,6 +6,7 @@ import { env } from "./config/env";
 import { requireSameOriginOnMutate } from "./middleware/auth";
 import {
   EmbeddingProvider,
+  GeminiEmbeddingProvider,
   OllamaEmbeddingProvider,
 } from "./providers/embedding";
 import {
@@ -37,7 +38,11 @@ export function createApp(deps?: AppDependencies) {
   storage.ensureRoot();
 
   const parser = deps?.parser ?? new HttpParserClient();
-  const embeddings = deps?.embeddings ?? new OllamaEmbeddingProvider();
+  const embeddings =
+    deps?.embeddings ??
+    (env.EMBEDDING_PROVIDER === "ollama"
+      ? new OllamaEmbeddingProvider()
+      : new GeminiEmbeddingProvider());
   const llm =
     deps?.llm ??
     (env.LLM_PROVIDER === "ollama"
@@ -63,6 +68,7 @@ export function createApp(deps?: AppDependencies) {
     cors({
       origin: env.CORS_ORIGIN.split(",").map((s) => s.trim()),
       credentials: true,
+      allowedHeaders: ["Content-Type", "X-Gemini-Api-Key"],
     })
   );
   app.use(express.json({ limit: "2mb" }));

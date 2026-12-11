@@ -14,5 +14,9 @@
     "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/web",
     "test": "npm test --workspace=apps/api",
     "db:migrate": "npm run db:migrate --workspace=apps/api"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23"
   }
 }

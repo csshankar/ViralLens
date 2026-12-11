@@ -233,8 +233,17 @@ async function main() {
     }
   }
 
-  // 1. PostgreSQL + pgvector
-  if (!(await isPortOpen("127.0.0.1", pgPort))) {
+  // 1. PostgreSQL + pgvector (only start local Docker if DATABASE_URL targets localhost)
+  let dbHost = "127.0.0.1";
+  try {
+    if (cfg.DATABASE_URL) dbHost = new URL(cfg.DATABASE_URL).hostname;
+  } catch {
+    // Keep default localhost check
+  }
+  const isLocalDb = dbHost === "127.0.0.1" || dbHost === "localhost";
+  if (!isLocalDb) {
+    log("boot", `Using remote PostgreSQL (${dbHost})`);
+  } else if (!(await isPortOpen("127.0.0.1", pgPort))) {
     log("boot", "Starting PostgreSQL + pgvector container...");
     tryDockerComposeUp();
     const pgReady = await waitForPort("127.0.0.1", pgPort, 45000);
@@ -245,10 +254,17 @@ async function main() {
     log("boot", `PostgreSQL already listening on port ${pgPort}`);
   }
 
-  // 2. Ollama + embedding model
+  // 2. Ollama (only needed when EMBEDDING_PROVIDER=ollama or LLM_PROVIDER=ollama)
   const managedChildren = [];
-  const ollamaProc = await ensureOllama(ollamaUrl, embedModel);
-  if (ollamaProc) managedChildren.push(ollamaProc);
+  const needsOllama =
+    (cfg.EMBEDDING_PROVIDER || "gemini") === "ollama" ||
+    (cfg.LLM_PROVIDER || "gemini") === "ollama";
+  if (needsOllama) {
+    const ollamaProc = await ensureOllama(ollamaUrl, embedModel);
+    if (ollamaProc) managedChildren.push(ollamaProc);
+  } else {
+    log("boot", "Using Gemini for embeddings & LLM (Ollama skipped)");
+  }
 
   // 3. Python parser venv + Shared package build + DB migrations
   const uvicornPath = ensureParserVenv();

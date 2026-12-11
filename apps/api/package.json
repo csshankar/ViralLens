@@ -11,8 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@virallens/shared": "*",
     "@google/genai": "^1.0.0",
+    "@vercel/functions": "^4.0.0",
+    "@virallens/shared": "*",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

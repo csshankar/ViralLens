@@ -1,3 +1,4 @@
+import { attachDatabasePool } from "@vercel/functions";
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { env } from "../config/env";
 
@@ -7,6 +8,8 @@ export const pool = new Pool({
   idleTimeoutMillis: 10_000,
 });
 
+attachDatabasePool(pool);
+
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   params?: unknown[]
@@ -15,9 +18,7 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
   return result.rows;
 }
 
-export async function withTransaction<T>(
-  fn: (client: PoolClient) => Promise<T>
-): Promise<T> {
+export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

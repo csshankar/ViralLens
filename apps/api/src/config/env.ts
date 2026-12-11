@@ -16,6 +16,7 @@ const EnvSchema = z.object({
       process.env.POSTGRES_URL ||
         "postgresql://virallens:virallens_dev_password@localhost:5432/virallens"
     ),
+  DATABASE_URL_UNPOOLED: z.string().optional(),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   JWT_SECRET: z
     .string()
@@ -33,6 +34,8 @@ const EnvSchema = z.object({
         : path.resolve(process.cwd(), "../../storage")
     ),
   PARSER_URL: z.string().url().default("http://127.0.0.1:8001"),
+  EMBEDDING_PROVIDER: z.enum(["gemini", "ollama"]).default("gemini"),
+  GEMINI_EMBED_MODEL: z.string().min(1).default("gemini-embedding-001"),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   OLLAMA_EMBED_MODEL: z.string().min(1).default("embeddinggemma"),
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
