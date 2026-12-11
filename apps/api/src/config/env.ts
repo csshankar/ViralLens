@@ -1,0 +1,38 @@
+import dotenv from "dotenv";
+import path from "node:path";
+import { z } from "zod";
+
+dotenv.config({ path: path.resolve(process.cwd(), ".env") });
+dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  API_PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .default("postgresql://docvault:docvault_dev_password@localhost:5432/docvault"),
+  CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  JWT_SECRET: z
+    .string()
+    .min(16)
+    .default("dev-only-jwt-secret-change-me-before-production-use"),
+  COOKIE_SECURE: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
+  STORAGE_ROOT: z.string().default(path.resolve(process.cwd(), "../../storage")),
+  PARSER_URL: z.string().url().default("http://127.0.0.1:8001"),
+  OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
+  OLLAMA_EMBED_MODEL: z.string().min(1).default("embeddinggemma"),
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
+  GEMINI_API_KEY: z.string().default(""),
+  GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
+  LLM_PROVIDER: z.enum(["gemini", "ollama"]).default("gemini"),
+  OLLAMA_CHAT_MODEL: z.string().default("gemma3"),
+  MIN_RETRIEVAL_SCORE: z.coerce.number().min(0).max(1).default(0.22),
+});
+
+export type AppEnv = z.infer<typeof EnvSchema>;
+
+export const env: AppEnv = EnvSchema.parse(process.env);
