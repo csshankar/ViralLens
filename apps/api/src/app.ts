@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { NextFunction, Request, Response } from "express";
 import helmet from "helmet";
 import { env } from "./config/env";
+import { runMigrations } from "./db/migrate";
 import { requireSameOriginOnMutate } from "./middleware/auth";
 import {
   EmbeddingProvider,
@@ -31,6 +32,17 @@ export interface AppDependencies {
   embeddings?: EmbeddingProvider;
   llm?: LlmProvider;
   storage?: StorageService;
+}
+
+let migrationPromise: Promise<void> | null = null;
+export function ensureMigrated(): Promise<void> {
+  if (!migrationPromise) {
+    migrationPromise = runMigrations().catch((err) => {
+      migrationPromise = null;
+      throw err;
+    });
+  }
+  return migrationPromise;
 }
 
 export function createApp(deps?: AppDependencies) {
@@ -74,6 +86,20 @@ export function createApp(deps?: AppDependencies) {
   app.use(express.json({ limit: "2mb" }));
   app.use(cookieParser());
   app.use(requireSameOriginOnMutate);
+  if (!deps) {
+    app.use(async (req, _res, next) => {
+      if (req.path === "/api/health") {
+        next();
+        return;
+      }
+      try {
+        await ensureMigrated();
+        next();
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
 
   app.use("/api/health", createHealthRouter({ parser, embeddings, llm }));
   app.use("/api/auth", createAuthRouter());
@@ -112,3 +138,6 @@ export function createApp(deps?: AppDependencies) {
 
   return app;
 }
+
+const defaultApp = createApp();
+export default defaultApp;
