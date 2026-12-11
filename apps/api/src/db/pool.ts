@@ -2,8 +2,15 @@ import { attachDatabasePool } from "@vercel/functions";
 import { Pool, PoolClient, QueryResultRow } from "pg";
 import { env } from "../config/env";
 
+export function normalizePgConnectionString(connectionString: string): string {
+  return connectionString.replace(
+    /([?&]sslmode=)(prefer|require|verify-ca)(?=&|$)/i,
+    "$1verify-full"
+  );
+}
+
 export const pool = new Pool({
-  connectionString: env.DATABASE_URL,
+  connectionString: normalizePgConnectionString(env.DATABASE_URL),
   max: process.env.VERCEL ? 3 : 10,
   idleTimeoutMillis: 10_000,
 });

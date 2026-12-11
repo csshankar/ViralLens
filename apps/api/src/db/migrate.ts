@@ -2,14 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 import { env } from "../config/env";
-import { pool } from "./pool";
+import { normalizePgConnectionString, pool } from "./pool";
 
 export async function runMigrations(): Promise<void> {
   // Neon best practice: use direct (unpooled) connection for schema migrations when provided
   const directUrl = env.DATABASE_URL_UNPOOLED?.trim();
   const migrationPool =
     directUrl && directUrl !== env.DATABASE_URL
-      ? new Pool({ connectionString: directUrl, max: 1 })
+      ? new Pool({ connectionString: normalizePgConnectionString(directUrl), max: 1 })
       : pool;
 
   try {
