@@ -1,3 +1,4 @@
+import { getApiBase } from "./apiBase";
 import {
   AskScope,
   ChatMessage,
@@ -8,8 +9,7 @@ import {
   User,
 } from "@virallens/shared";
 
-export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
-
+export const API_BASE = getApiBase();
 export const BYOK_STORAGE_KEY = "virallens_gemini_api_key";
 
 export function getStoredGeminiKey(): string {
@@ -34,7 +34,8 @@ export function setStoredGeminiKey(key: string): void {
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const userGeminiKey = getStoredGeminiKey();
-  const res = await fetch(`${API_BASE}${path}`, {
+  const base = getApiBase();
+  const res = await fetch(`${base}${path}`, {
     ...init,
     credentials: "include",
     headers: {
@@ -141,7 +142,7 @@ export const api = {
     ),
 
   getDownloadUrl: (documentId: string, versionId: string) =>
-    `${API_BASE}/api/documents/${documentId}/versions/${versionId}/file`,
+    `${getApiBase()}/api/documents/${documentId}/versions/${versionId}/file`,
 
   hardDeleteDocument: (documentId: string) =>
     apiFetch<HardDeleteReceipt>(`/api/documents/${documentId}`, {

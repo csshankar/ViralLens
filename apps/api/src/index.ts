@@ -15,7 +15,11 @@ function ensureMigrated(): Promise<void> {
 }
 
 const server = express();
-server.use(async (_req, _res, next) => {
+server.use(async (req, _res, next) => {
+  if (req.path === "/api/health") {
+    next();
+    return;
+  }
   try {
     await ensureMigrated();
     next();

@@ -6,6 +6,16 @@ import { z } from "zod";
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
 
+const nonEmptyUrl = (fallback: string) =>
+  z.preprocess(
+    (v) => (typeof v === "string" && !v.trim() ? undefined : v),
+    z.string().url().default(fallback)
+  );
+
+const defaultStorageRoot = process.env.VERCEL
+  ? path.join(os.tmpdir(), "virallens-storage")
+  : path.resolve(process.cwd(), "../../storage");
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   API_PORT: z.coerce.number().int().positive().default(4000),
@@ -28,15 +38,14 @@ const EnvSchema = z.object({
     .transform((v) => v === "true"),
   STORAGE_ROOT: z
     .string()
-    .default(
-      process.env.VERCEL
-        ? path.join(os.tmpdir(), "virallens-storage")
-        : path.resolve(process.cwd(), "../../storage")
+    .default(defaultStorageRoot)
+    .transform((v) =>
+      process.env.VERCEL && !path.isAbsolute(v) ? defaultStorageRoot : v
     ),
-  PARSER_URL: z.string().url().default("http://127.0.0.1:8001"),
+  PARSER_URL: nonEmptyUrl("http://127.0.0.1:8001"),
   EMBEDDING_PROVIDER: z.enum(["gemini", "ollama"]).default("gemini"),
   GEMINI_EMBED_MODEL: z.string().min(1).default("gemini-embedding-001"),
-  OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
+  OLLAMA_BASE_URL: nonEmptyUrl("http://127.0.0.1:11434"),
   OLLAMA_EMBED_MODEL: z.string().min(1).default("embeddinggemma"),
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
   GEMINI_API_KEY: z.string().default(""),

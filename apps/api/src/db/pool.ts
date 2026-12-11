@@ -8,7 +8,11 @@ export const pool = new Pool({
   idleTimeoutMillis: 10_000,
 });
 
-attachDatabasePool(pool);
+try {
+  attachDatabasePool(pool);
+} catch {
+  // No-op outside Vercel Fluid compute
+}
 
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,

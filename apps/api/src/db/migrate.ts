@@ -20,10 +20,16 @@ export async function runMigrations(): Promise<void> {
       );
     `);
 
-    const compiledDir = path.resolve(__dirname, "migrations");
-    const migrationsDir = fs.existsSync(compiledDir)
-      ? compiledDir
-      : path.resolve(process.cwd(), "src/db/migrations");
+    const candidateDirs = [
+      path.resolve(__dirname, "migrations"),
+      path.resolve(process.cwd(), "src/db/migrations"),
+      path.resolve(process.cwd(), "apps/api/src/db/migrations"),
+    ];
+    const migrationsDir = candidateDirs.find((dir) => fs.existsSync(dir));
+    if (!migrationsDir) {
+      console.warn("[migrate] Migrations directory not found in bundle; skipping auto-migration.");
+      return;
+    }
     const files = fs
       .readdirSync(migrationsDir)
       .filter((f) => f.endsWith(".sql"))
