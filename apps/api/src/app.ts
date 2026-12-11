@@ -79,17 +79,27 @@ export function createApp(deps?: AppDependencies) {
 
   app.use(
     (
-      err: Error & { statusCode?: number },
+      err: Error & { statusCode?: number; code?: string },
       _req: Request,
       res: Response,
       _next: NextFunction
     ) => {
-      const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+      const status =
+        err.code === "LIMIT_FILE_SIZE"
+          ? 413
+          : err.name === "MulterError"
+          ? 400
+          : err.statusCode && err.statusCode >= 400
+          ? err.statusCode
+          : 500;
       if (status >= 500) {
         console.error("[api error]", err);
       }
       res.status(status).json({
-        error: err.message || "Internal server error",
+        error:
+          err.code === "LIMIT_FILE_SIZE"
+            ? "File exceeds maximum 50 MB limit."
+            : err.message || "Internal server error",
       });
     }
   );

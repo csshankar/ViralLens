@@ -7,21 +7,6 @@ import {
 } from "@virallens/shared";
 import { query } from "../db/pool";
 
-export interface DocumentRow {
-  id: string;
-  user_id: string;
-  title: string;
-  normalized_title: string;
-  doc_type: DocType | null;
-  summary: string | null;
-  key_topics: string[];
-  outline: OutlineItem[];
-  suggested_questions: string[];
-  active_version_id: string | null;
-  created_at: Date;
-  updated_at: Date;
-}
-
 export interface VersionRow {
   id: string;
   document_id: string;
@@ -37,9 +22,25 @@ export interface VersionRow {
   page_count: number | null;
   table_count: number | null;
   error_message: string | null;
-  superseded_at: Date | null;
-  created_at: Date;
+  superseded_at: Date | string | null;
+  created_at: Date | string;
 }
+
+interface DocumentAggRow {
+  id: string;
+  title: string;
+  doc_type: DocType | null;
+  summary: string | null;
+  key_topics: string[];
+  outline: OutlineItem[];
+  suggested_questions: string[];
+  created_at: Date;
+  updated_at: Date;
+  versions_json: VersionRow[] | null;
+}
+
+const toIso = (val: Date | string): string =>
+  val instanceof Date ? val.toISOString() : new Date(val).toISOString();
 
 export function mapVersion(row: VersionRow): DocumentVersion {
   return {
@@ -55,8 +56,8 @@ export function mapVersion(row: VersionRow): DocumentVersion {
     pageCount: row.page_count,
     tableCount: row.table_count,
     errorMessage: row.error_message,
-    supersededAt: row.superseded_at ? row.superseded_at.toISOString() : null,
-    createdAt: row.created_at.toISOString(),
+    supersededAt: row.superseded_at ? toIso(row.superseded_at) : null,
+    createdAt: toIso(row.created_at),
   };
 }
 
@@ -68,6 +69,40 @@ export function normalizeTitle(title: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+function mapDocAgg(row: DocumentAggRow): { document: DocumentSummary; versions: DocumentVersion[] } {
+  const versions = (row.versions_json || []).map(mapVersion);
+  const activeVersion = versions.find((v) => v.isActive) || null;
+  const latestVersion = versions[0] || null;
+  return {
+    document: {
+      id: row.id,
+      title: row.title,
+      docType: row.doc_type,
+      summary: row.summary,
+      keyTopics: Array.isArray(row.key_topics) ? row.key_topics : [],
+      outline: Array.isArray(row.outline) ? row.outline : [],
+      suggestedQuestions: Array.isArray(row.suggested_questions) ? row.suggested_questions : [],
+      activeVersion,
+      latestVersion,
+      versionCount: versions.length,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString(),
+    },
+    versions,
+  };
+}
+
+const DOC_WITH_VERSIONS_SQL = `
+  SELECT d.*,
+    COALESCE(
+      (SELECT json_agg(v ORDER BY v.version_number DESC)
+       FROM document_versions v
+       WHERE v.document_id = d.id AND v.user_id = d.user_id),
+      '[]'::json
+    ) AS versions_json
+  FROM documents d
+`;
 
 export class DocumentRepository {
   async listDocuments(
@@ -81,108 +116,37 @@ export class DocumentRepository {
       params.push(filters.docType);
       conditions.push(`d.doc_type = $${params.length}`);
     }
-
-    if (filters?.search && filters.search.trim()) {
+    if (filters?.search?.trim()) {
       params.push(`%${filters.search.trim().toLowerCase()}%`);
       conditions.push(
         `(LOWER(d.title) LIKE $${params.length} OR LOWER(COALESCE(d.summary, '')) LIKE $${params.length})`
       );
     }
 
-    const docs = await query<DocumentRow>(
-      `SELECT * FROM documents d WHERE ${conditions.join(" AND ")} ORDER BY d.updated_at DESC`,
+    const rows = await query<DocumentAggRow>(
+      `${DOC_WITH_VERSIONS_SQL} WHERE ${conditions.join(" AND ")} ORDER BY d.updated_at DESC`,
       params
     );
-
-    if (docs.length === 0) return [];
-
-    const docIds = docs.map((d) => d.id);
-    const versions = await query<VersionRow>(
-      `SELECT * FROM document_versions WHERE user_id = $1 AND document_id = ANY($2::uuid[]) ORDER BY version_number DESC`,
-      [userId, docIds]
-    );
-
-    const byDoc = new Map<string, VersionRow[]>();
-    for (const v of versions) {
-      const arr = byDoc.get(v.document_id) || [];
-      arr.push(v);
-      byDoc.set(v.document_id, arr);
-    }
-
-    return docs.map((d) => {
-      const vers = byDoc.get(d.id) || [];
-      const active = vers.find((v) => v.is_active) || null;
-      const latest = vers[0] || null;
-      return {
-        id: d.id,
-        title: d.title,
-        docType: d.doc_type,
-        summary: d.summary,
-        keyTopics: Array.isArray(d.key_topics) ? d.key_topics : [],
-        outline: Array.isArray(d.outline) ? d.outline : [],
-        suggestedQuestions: Array.isArray(d.suggested_questions)
-          ? d.suggested_questions
-          : [],
-        activeVersion: active ? mapVersion(active) : null,
-        latestVersion: latest ? mapVersion(latest) : null,
-        versionCount: vers.length,
-        createdAt: d.created_at.toISOString(),
-        updatedAt: d.updated_at.toISOString(),
-      };
-    });
+    return rows.map((r) => mapDocAgg(r).document);
   }
 
   async getDocumentWithVersions(
     userId: string,
     documentId: string
   ): Promise<{ document: DocumentSummary; versions: DocumentVersion[] } | null> {
-    const docs = await query<DocumentRow>(
-      `SELECT * FROM documents WHERE id = $1 AND user_id = $2`,
+    const rows = await query<DocumentAggRow>(
+      `${DOC_WITH_VERSIONS_SQL} WHERE d.id = $1 AND d.user_id = $2`,
       [documentId, userId]
     );
-    if (docs.length === 0) return null;
-
-    const d = docs[0];
-    const vers = await query<VersionRow>(
-      `SELECT * FROM document_versions WHERE document_id = $1 AND user_id = $2 ORDER BY version_number DESC`,
-      [documentId, userId]
-    );
-    const active = vers.find((v) => v.is_active) || null;
-    const latest = vers[0] || null;
-
-    return {
-      document: {
-        id: d.id,
-        title: d.title,
-        docType: d.doc_type,
-        summary: d.summary,
-        keyTopics: Array.isArray(d.key_topics) ? d.key_topics : [],
-        outline: Array.isArray(d.outline) ? d.outline : [],
-        suggestedQuestions: Array.isArray(d.suggested_questions)
-          ? d.suggested_questions
-          : [],
-        activeVersion: active ? mapVersion(active) : null,
-        latestVersion: latest ? mapVersion(latest) : null,
-        versionCount: vers.length,
-        createdAt: d.created_at.toISOString(),
-        updatedAt: d.updated_at.toISOString(),
-      },
-      versions: vers.map(mapVersion),
-    };
+    return rows[0] ? mapDocAgg(rows[0]) : null;
   }
 
-  async findByNormalizedTitle(
-    userId: string,
-    rawTitle: string
-  ): Promise<DocumentSummary | null> {
-    const norm = normalizeTitle(rawTitle);
-    const rows = await query<DocumentRow>(
-      `SELECT * FROM documents WHERE user_id = $1 AND normalized_title = $2 ORDER BY updated_at DESC LIMIT 1`,
-      [userId, norm]
+  async findByNormalizedTitle(userId: string, rawTitle: string): Promise<DocumentSummary | null> {
+    const rows = await query<DocumentAggRow>(
+      `${DOC_WITH_VERSIONS_SQL} WHERE d.user_id = $1 AND d.normalized_title = $2 ORDER BY d.updated_at DESC LIMIT 1`,
+      [userId, normalizeTitle(rawTitle)]
     );
-    if (rows.length === 0) return null;
-    const detail = await this.getDocumentWithVersions(userId, rows[0].id);
-    return detail ? detail.document : null;
+    return rows[0] ? mapDocAgg(rows[0]).document : null;
   }
 
   async getVersionForDownload(
