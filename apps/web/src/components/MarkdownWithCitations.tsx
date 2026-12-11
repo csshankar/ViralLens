@@ -39,7 +39,7 @@ function renderTextWithCitations(
         className={`font-mono-meta mx-0.5 inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold align-baseline transition ${
           citation.deleted
             ? "border-hairline bg-paper-muted text-ink-muted"
-            : "border-orange-200 bg-copper-50 text-copper-700 hover:border-copper-600 hover:bg-copper-100"
+            : "border-copper-600/30 bg-copper-50 text-copper-700 hover:border-copper-600 hover:bg-copper-100"
         }`}
       >
         [{num}]

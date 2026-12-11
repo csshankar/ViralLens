@@ -51,11 +51,11 @@ export function ConfirmDeleteDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby="confirm-delete-title"
-      className="w-full max-w-md rounded-xl border border-hairline bg-white p-0 shadow-xl"
+      className="w-full max-w-md rounded-xl border border-hairline bg-surface p-0 text-ink shadow-xl"
     >
       <div className="p-6">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700">
+          <div className="badge-err flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border">
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div>
@@ -81,7 +81,7 @@ export function ConfirmDeleteDialog({
             autoFocus
             disabled={busy}
             onClick={onCancel}
-            className="rounded-lg border border-hairline bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-paper-muted disabled:opacity-50"
+            className="rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-paper-muted disabled:opacity-50"
           >
             Cancel
           </button>

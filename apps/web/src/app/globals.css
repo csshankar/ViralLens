@@ -3,14 +3,94 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light dark;
+
   --paper: #faf8f5;
   --paper-muted: #f3efe8;
   --surface: #ffffff;
   --ink: #1a171f;
   --ink-muted: #5c5664;
   --hairline: #e4dfd7;
-  --accent: #c2410c;
-  --accent-soft: #fff7ed;
+  --copper-50: #fff7ed;
+  --copper-100: #ffedd5;
+  --copper-600: #c2410c;
+  --copper-700: #9a3412;
+  --table-stripe: #fcfbf9;
+  --scrollbar-track: #f3efe8;
+  --scrollbar-thumb: #9e96a8;
+  --badge-ok-bg: #ecfdf5;
+  --badge-ok-fg: #065f46;
+  --badge-ok-border: #a7f3d0;
+  --badge-warn-bg: #fffbeb;
+  --badge-warn-fg: #78350f;
+  --badge-warn-border: #fcd34d;
+  --badge-err-bg: #fef2f2;
+  --badge-err-fg: #991b1b;
+  --badge-err-border: #fecaca;
+  --backdrop: rgba(26, 23, 31, 0.45);
+
+  @media (prefers-color-scheme: dark) {
+    --paper: #111015;
+    --paper-muted: #1b1922;
+    --surface: #18161e;
+    --ink: #f2eff7;
+    --ink-muted: #a6a0b2;
+    --hairline: #2d2938;
+    --copper-50: #2b1810;
+    --copper-100: #432011;
+    --copper-600: #ea580c;
+    --copper-700: #fb923c;
+    --table-stripe: #1e1c26;
+    --scrollbar-track: #1b1922;
+    --scrollbar-thumb: #5e586c;
+    --badge-ok-bg: #0b2920;
+    --badge-ok-fg: #6ee7b7;
+    --badge-ok-border: #134e3a;
+    --badge-warn-bg: #2a200d;
+    --badge-warn-fg: #fcd34d;
+    --badge-warn-border: #5c4314;
+    --badge-err-bg: #2d1416;
+    --badge-err-fg: #fca5a5;
+    --badge-err-border: #5c2226;
+    --backdrop: rgba(6, 5, 10, 0.72);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --paper: light-dark(#faf8f5, #111015);
+    --paper-muted: light-dark(#f3efe8, #1b1922);
+    --surface: light-dark(#ffffff, #18161e);
+    --ink: light-dark(#1a171f, #f2eff7);
+    --ink-muted: light-dark(#5c5664, #a6a0b2);
+    --hairline: light-dark(#e4dfd7, #2d2938);
+    --copper-50: light-dark(#fff7ed, #2b1810);
+    --copper-100: light-dark(#ffedd5, #432011);
+    --copper-600: light-dark(#c2410c, #ea580c);
+    --copper-700: light-dark(#9a3412, #fb923c);
+    --table-stripe: light-dark(#fcfbf9, #1e1c26);
+    --scrollbar-track: light-dark(#f3efe8, #1b1922);
+    --scrollbar-thumb: light-dark(#9e96a8, #5e586c);
+    --badge-ok-bg: light-dark(#ecfdf5, #0b2920);
+    --badge-ok-fg: light-dark(#065f46, #6ee7b7);
+    --badge-ok-border: light-dark(#a7f3d0, #134e3a);
+    --badge-warn-bg: light-dark(#fffbeb, #2a200d);
+    --badge-warn-fg: light-dark(#78350f, #fcd34d);
+    --badge-warn-border: light-dark(#fcd34d, #5c4314);
+    --badge-err-bg: light-dark(#fef2f2, #2d1416);
+    --badge-err-fg: light-dark(#991b1b, #fca5a5);
+    --badge-err-border: light-dark(#fecaca, #5c2226);
+    --backdrop: light-dark(rgba(26, 23, 31, 0.45), rgba(6, 5, 10, 0.72));
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  accent-color: var(--copper-600);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 body {
@@ -24,13 +104,31 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.badge-ok {
+  background-color: var(--badge-ok-bg);
+  color: var(--badge-ok-fg);
+  border-color: var(--badge-ok-border);
+}
+
+.badge-warn {
+  background-color: var(--badge-warn-bg);
+  color: var(--badge-warn-fg);
+  border-color: var(--badge-warn-border);
+}
+
+.badge-err {
+  background-color: var(--badge-err-bg);
+  color: var(--badge-err-fg);
+  border-color: var(--badge-err-border);
+}
+
 /* Prevent underlying page scrolling behind native modal dialogs */
 dialog:modal {
   overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background: rgba(26, 23, 31, 0.45);
+  background: var(--backdrop);
   backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -84,7 +182,7 @@ dialog::backdrop {
 }
 
 .table-wrapper tbody tr:nth-child(even) {
-  background-color: #fcfbf9;
+  background-color: var(--table-stripe);
 }
 
 .markdown-body {
@@ -139,5 +237,5 @@ dialog::backdrop {
   content: "";
   position: absolute;
   inset: auto 0 0;
-  border-block-end: 2px solid var(--accent);
+  border-block-end: 2px solid var(--copper-600);
 }

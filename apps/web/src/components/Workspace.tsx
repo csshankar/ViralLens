@@ -12,11 +12,13 @@ import {
   AlertCircle,
   CheckCircle2,
   FileText,
+  KeyRound,
   Lock,
   LogOut,
   MessageSquarePlus,
   Search,
   Send,
+  Settings,
   ShieldCheck,
   Sparkles,
   Table2,
@@ -25,9 +27,10 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, HealthResponse } from "@/lib/api";
+import { api, getStoredGeminiKey, HealthResponse } from "@/lib/api";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { MarkdownWithCitations } from "./MarkdownWithCitations";
+import { SettingsModal } from "./SettingsModal";
 import { InspectorTab, SourceInspector } from "./SourceInspector";
 import { UploadModal } from "./UploadModal";
 
@@ -59,6 +62,8 @@ export function Workspace({ initialUser }: { initialUser: User }) {
   const [selectedCitation, setSelectedCitation] = useState<{ msgId?: string; citation: Citation } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hasByok, setHasByok] = useState(false);
   const [uploadTargetDoc, setUploadTargetDoc] = useState<DocumentSummary | null>(null);
   const [deleteTargetDoc, setDeleteTargetDoc] = useState<DocumentSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -93,6 +98,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
   }, []);
 
   useEffect(() => {
+    setHasByok(Boolean(getStoredGeminiKey()));
     api.health().then(setHealth).catch(() => {});
     loadConversations().catch(() => {});
     return () => {
@@ -199,37 +205,51 @@ export function Workspace({ initialUser }: { initialUser: User }) {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-paper text-ink">
-      <header className="flex shrink-0 items-center justify-between border-b border-hairline bg-white px-4 py-2.5">
+      <header className="flex shrink-0 items-center justify-between border-b border-hairline bg-surface px-4 py-2.5">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-paper">
             <ShieldCheck className="h-4 w-4 text-orange-400" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold tracking-tight text-ink">ViralLens</span>
-              <span className="font-mono-meta inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
+              <span className="font-mono-meta badge-ok inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
                 <Lock className="h-2.5 w-2.5" />
                 Private Vault
               </span>
+              {hasByok && (
+                <span className="font-mono-meta inline-flex items-center gap-1 rounded border border-copper-600/30 bg-copper-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-copper-700">
+                  <KeyRound className="h-2.5 w-2.5" />
+                  BYOK
+                </span>
+              )}
             </div>
             <p className="font-mono-meta text-[11px] text-ink-muted">
-              embed:{health?.services.embeddings.model || "embeddinggemma"} •{" "}
+              embed:{health?.services.embeddings.model || "gemini-embedding-001"} •{" "}
               {health?.services.llm.ok ? health.services.llm.detail : "LLM check"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {health && !health.ok && (
             <span
               title={Object.values(health.services).map((s) => s.detail).join(" | ")}
-              className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900"
+              className="badge-warn inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium"
             >
               <AlertCircle className="h-3.5 w-3.5" />
               Service warning
             </span>
           )}
-          <span className="font-mono-meta text-xs text-ink-muted">{initialUser.email}</span>
+          <span className="font-mono-meta hidden text-xs text-ink-muted sm:inline">{initialUser.email}</span>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-paper px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-paper-muted"
+          >
+            <Settings className="h-3.5 w-3.5" />
+            Settings
+          </button>
           <button
             type="button"
             onClick={handleLogout}
@@ -242,14 +262,14 @@ export function Workspace({ initialUser }: { initialUser: User }) {
       </header>
 
       {toast && (
-        <div className="border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-950">
+        <div className="badge-ok border-b px-4 py-2 text-xs font-medium">
           {toast}
         </div>
       )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[310px_1fr_390px]">
         {/* Left Sidebar: Document Library */}
-        <aside className="flex min-h-0 flex-col border-r border-hairline bg-white">
+        <aside className="flex min-h-0 flex-col border-r border-hairline bg-surface">
           <div className="border-b border-hairline p-3">
             <button
               type="button"
@@ -270,7 +290,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search library..."
-                className="w-full rounded-lg border border-hairline bg-paper py-1.5 pl-8 pr-3 text-xs text-ink focus:border-copper-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-lg border border-hairline bg-paper py-1.5 pl-8 pr-3 text-xs text-ink focus:border-copper-600 focus:bg-surface focus:outline-none"
               />
             </div>
             <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
@@ -281,7 +301,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                   onClick={() => setTypeFilter(t.value)}
                   className={`shrink-0 rounded border px-2 py-1 text-[11px] font-medium transition ${
                     typeFilter === t.value
-                      ? "border-ink bg-ink text-white"
+                      ? "border-ink bg-ink text-paper"
                       : "border-hairline bg-paper text-ink-muted hover:text-ink"
                   }`}
                 >
@@ -293,7 +313,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
 
           <div className="flex-1 space-y-2 overflow-y-auto bg-paper/50 p-2.5">
             {documents.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-hairline bg-white p-4 text-center text-xs text-ink-muted">
+              <div className="rounded-lg border border-dashed border-hairline bg-surface p-4 text-center text-xs text-ink-muted">
                 No documents yet. Upload PDFs, contracts, policies, or spreadsheets.
               </div>
             ) : (
@@ -305,7 +325,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                   <div
                     key={doc.id}
                     className={`rounded-lg border p-2.5 transition ${
-                      isSelected ? "border-copper-600 bg-white ring-1 ring-copper-600/20" : "border-hairline bg-white hover:border-ink-muted/50"
+                      isSelected ? "border-copper-600 bg-surface ring-1 ring-copper-600/20" : "border-hairline bg-surface hover:border-ink-muted/50"
                     }`}
                   >
                     <div className="flex items-start gap-2">
@@ -331,12 +351,12 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                           <span className="truncate text-xs font-semibold text-ink">{doc.title}</span>
                           {ver && (
                             <span
-                              className={`font-mono-meta shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              className={`font-mono-meta shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
                                 ver.status === "ready"
-                                  ? "bg-emerald-100 text-emerald-900"
+                                  ? "badge-ok"
                                   : ver.status === "failed"
-                                  ? "bg-red-100 text-red-800"
-                                  : "bg-amber-100 text-amber-900"
+                                  ? "badge-err"
+                                  : "badge-warn"
                               }`}
                             >
                               v{ver.versionNumber} {ver.status !== "ready" ? ver.status : ""}
@@ -374,7 +394,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                       <button
                         type="button"
                         onClick={() => setDeleteTargetDoc(doc)}
-                        className="inline-flex items-center gap-0.5 text-red-700 hover:underline"
+                        className="inline-flex items-center gap-0.5 text-red-500 hover:underline"
                       >
                         <Trash2 className="h-3 w-3" />
                         Delete
@@ -389,7 +409,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
 
         {/* Center: Grounded Q&A */}
         <main className="flex min-h-0 flex-col bg-paper">
-          <div className="flex items-center justify-between gap-2 border-b border-hairline bg-white px-4 py-2">
+          <div className="flex items-center justify-between gap-2 border-b border-hairline bg-surface px-4 py-2">
             <div className="flex items-center gap-2 overflow-x-auto">
               <button
                 type="button"
@@ -410,7 +430,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                   onClick={() => selectConversation(c.id)}
                   className={`max-w-[180px] shrink-0 truncate rounded-md px-2.5 py-1 text-xs ${
                     activeConversationId === c.id
-                      ? "border border-orange-200 bg-copper-50 font-semibold text-copper-700"
+                      ? "border border-copper-600/30 bg-copper-50 font-semibold text-copper-700"
                       : "text-ink-muted hover:bg-paper-muted hover:text-ink"
                   }`}
                 >
@@ -434,7 +454,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
           <div className="flex-1 overflow-y-auto p-5">
             {messages.length === 0 ? (
               <div className="mx-auto max-w-2xl py-8">
-                <div className="rounded-xl border border-hairline bg-white p-6">
+                <div className="rounded-xl border border-hairline bg-surface p-6">
                   <div className="flex items-center gap-2 text-copper-700">
                     <Sparkles className="h-4 w-4" />
                     <h2 className="text-base font-semibold text-ink">Ask questions grounded in your active documents</h2>
@@ -472,15 +492,15 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                       <div className="max-w-[85%] rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">{msg.content}</div>
                     </div>
                   ) : (
-                    <div key={msg.id} className="rounded-xl border border-hairline bg-white p-5">
+                    <div key={msg.id} className="rounded-xl border border-hairline bg-surface p-5">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         {msg.status === "insufficient_evidence" ? (
-                          <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
+                          <span className="badge-warn inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 text-xs font-semibold">
                             <AlertCircle className="h-3.5 w-3.5" />
                             Insufficient Evidence — Did Not Guess
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
+                          <span className="badge-ok inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 text-xs font-semibold">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             {msg.status === "partial" ? "Partially Grounded" : "Grounded"} ({msg.citations.length} source
                             {msg.citations.length === 1 ? "" : "s"})
@@ -498,7 +518,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                       />
 
                       {msg.unverifiedWarning && (
-                        <p className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+                        <p className="badge-warn mt-3 rounded border px-3 py-1.5 text-xs">
                           {msg.unverifiedWarning}
                         </p>
                       )}
@@ -538,7 +558,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                   )
                 )}
                 {asking && (
-                  <div className="rounded-xl border border-hairline bg-white p-4 text-xs text-ink-muted">
+                  <div className="rounded-xl border border-hairline bg-surface p-4 text-xs text-ink-muted">
                     Searching active document versions &amp; verifying citations...
                   </div>
                 )}
@@ -547,9 +567,9 @@ export function Workspace({ initialUser }: { initialUser: User }) {
             )}
           </div>
 
-          <div className="border-t border-hairline bg-white p-3">
+          <div className="border-t border-hairline bg-surface p-3">
             {askError && (
-              <p className="mb-2 rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-800">{askError}</p>
+              <p className="badge-err mb-2 rounded border px-3 py-1.5 text-xs">{askError}</p>
             )}
             <form onSubmit={(e) => handleAsk(e)} className="mx-auto flex max-w-3xl gap-2">
               <input
@@ -558,7 +578,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder="Ask a question in plain language (e.g. What is the termination notice period for Enterprise tier?)"
-                className="flex-1 rounded-lg border border-hairline bg-paper px-3.5 py-2.5 text-sm text-ink focus:border-copper-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-copper-600"
+                className="flex-1 rounded-lg border border-hairline bg-paper px-3.5 py-2.5 text-sm text-ink focus:border-copper-600 focus:bg-surface focus:outline-none focus:ring-1 focus:ring-copper-600"
               />
               <button
                 type="submit"
@@ -608,6 +628,16 @@ export function Workspace({ initialUser }: { initialUser: User }) {
         busy={deleting}
         onCancel={() => setDeleteTargetDoc(null)}
         onConfirm={handleConfirmDelete}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={(usingByok) => {
+          setHasByok(usingByok);
+          api.health().then(setHealth).catch(() => {});
+          showToast(usingByok ? "Saved your Gemini API key (BYOK)." : "Cleared BYOK key; using server configuration.");
+        }}
       />
     </div>
   );

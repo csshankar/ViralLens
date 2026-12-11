@@ -25,7 +25,7 @@ export default function HomePage() {
 
   if (checking || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+      <div className="flex min-h-screen items-center justify-center bg-paper text-sm text-ink-muted">
         Verifying private session...
       </div>
     );

@@ -115,7 +115,7 @@ export function UploadModal({
     <dialog
       ref={dialogRef}
       aria-labelledby="upload-modal-title"
-      className="w-full max-w-lg rounded-xl border border-hairline bg-white p-0 shadow-xl"
+      className="w-full max-w-lg rounded-xl border border-hairline bg-surface p-0 text-ink shadow-xl"
     >
       <form onSubmit={handleSubmit} className="p-6">
         <div className="flex items-center justify-between">
@@ -133,11 +133,11 @@ export function UploadModal({
         </div>
 
         <p className="mt-1 text-xs text-ink-muted">
-          Supports PDF (with table extraction), DOCX, XLSX, CSV, Markdown, and TXT. Indexed locally via EmbeddingGemma.
+          Supports PDF (with table extraction), DOCX, XLSX, CSV, Markdown, and TXT. Indexed with 768-dim vector + full-text search.
         </p>
 
         {targetDocument && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+          <div className="badge-warn mt-4 flex items-start gap-2.5 rounded-lg border p-3 text-xs">
             <Layers className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               Uploading a new version immediately supersedes{" "}
@@ -163,7 +163,7 @@ export function UploadModal({
                     type="file"
                     accept=".pdf,.docx,.xlsx,.csv,.md,.markdown,.txt"
                     onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
-                    className="block w-full text-xs text-ink-muted file:mr-3 file:rounded-md file:border file:border-hairline file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-paper-muted"
+                    className="block w-full text-xs text-ink-muted file:mr-3 file:rounded-md file:border file:border-hairline file:bg-surface file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:bg-paper-muted"
                   />
                 </div>
                 {file && (
@@ -186,13 +186,13 @@ export function UploadModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Vendor Master Services Agreement"
-                className="mt-1 block w-full rounded-lg border border-hairline bg-white px-3 py-2 text-sm text-ink focus:border-copper-600 focus:outline-none focus:ring-1 focus:ring-copper-600"
+                className="mt-1 block w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-ink focus:border-copper-600 focus:outline-none focus:ring-1 focus:ring-copper-600"
               />
             </div>
           )}
 
           {!targetDocument && duplicateMatch && (
-            <div className="rounded-lg border border-orange-200 bg-copper-50 p-3 text-xs text-ink">
+            <div className="rounded-lg border border-copper-600/30 bg-copper-50 p-3 text-xs text-ink">
               <p className="font-semibold">
                 Existing document found: &ldquo;{duplicateMatch.title}&rdquo; (
                 <span className="font-mono-meta">
@@ -214,7 +214,7 @@ export function UploadModal({
           )}
 
           {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{error}</p>
+            <p className="badge-err rounded-lg border px-3 py-2 text-xs">{error}</p>
           )}
         </div>
 
@@ -224,7 +224,7 @@ export function UploadModal({
             autoFocus={!file}
             disabled={submitting}
             onClick={onClose}
-            className="rounded-lg border border-hairline bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-paper-muted"
+            className="rounded-lg border border-hairline bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-paper-muted"
           >
             Cancel
           </button>

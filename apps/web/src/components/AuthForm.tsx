@@ -33,9 +33,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-paper px-4">
-      <div className="w-full max-w-md rounded-xl border border-hairline bg-white p-8">
+      <div className="w-full max-w-md rounded-xl border border-hairline bg-surface p-8">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-white">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-paper">
             <ShieldCheck className="h-5 w-5 text-orange-400" />
           </div>
           <div>
@@ -65,7 +65,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-copper-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-copper-600"
+                className="mt-1 block w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-copper-600 focus:bg-surface focus:outline-none focus:ring-1 focus:ring-copper-600"
               />
             </div>
           )}
@@ -84,7 +84,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-copper-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-copper-600"
+              className="mt-1 block w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-copper-600 focus:bg-surface focus:outline-none focus:ring-1 focus:ring-copper-600"
             />
           </div>
 
@@ -111,12 +111,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-copper-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-copper-600"
+              className="mt-1 block w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-copper-600 focus:bg-surface focus:outline-none focus:ring-1 focus:ring-copper-600"
             />
           </div>
 
           {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            <p className="badge-err rounded-lg border px-3 py-2 text-xs">
               {error}
             </p>
           )}
