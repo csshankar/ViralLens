@@ -3,6 +3,8 @@ import { env } from "../config/env";
 
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
+  max: process.env.VERCEL ? 3 : 10,
+  idleTimeoutMillis: 10_000,
 });
 
 export async function query<T extends QueryResultRow = QueryResultRow>(
