@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { formatGeminiError } from "./geminiError";
 import { env } from "../config/env";
 
 export interface EmbeddingProvider {
@@ -47,11 +48,16 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
 
     for (let i = 0; i < texts.length; i += batchSize) {
       const batch = texts.slice(i, i + batchSize);
-      const response = await client.models.embedContent({
-        model: this.modelName,
-        contents: batch,
-        config: { outputDimensionality: this.dimensions, taskType },
-      });
+      let response;
+      try {
+        response = await client.models.embedContent({
+          model: this.modelName,
+          contents: batch,
+          config: { outputDimensionality: this.dimensions, taskType },
+        });
+      } catch (err) {
+        throw formatGeminiError(err);
+      }
 
       const items = response.embeddings || [];
       if (items.length !== batch.length) {

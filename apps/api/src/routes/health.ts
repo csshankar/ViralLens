@@ -30,11 +30,32 @@ export function createHealthRouter(deps: {
     }
 
     const geminiApiKey = req.header("x-gemini-api-key") || undefined;
-    const [parserCheck, embedCheck, llmCheck] = await Promise.all([
+    const verifyLive = req.query.verify === "1";
+
+    let [parserCheck, embedCheck, llmCheck] = await Promise.all([
       deps.parser.checkHealth(),
       deps.embeddings.checkHealth(geminiApiKey),
       deps.llm.checkHealth(geminiApiKey),
     ]);
+
+    if (verifyLive) {
+      const [liveEmbed, liveLlm] = await Promise.all([
+        embedCheck.ok
+          ? deps.embeddings
+              .embed(["ping"], "query", geminiApiKey)
+              .then(() => ({ ok: true, detail: `Verified live (${deps.embeddings.modelName})` }))
+              .catch((err) => ({
+                ok: false,
+                detail: err instanceof Error ? err.message : String(err),
+              }))
+          : Promise.resolve(embedCheck),
+        llmCheck.ok && deps.llm.verifyConnection
+          ? deps.llm.verifyConnection(geminiApiKey)
+          : Promise.resolve(llmCheck),
+      ]);
+      embedCheck = liveEmbed;
+      llmCheck = liveLlm;
+    }
 
     const allOk = dbCheck.ok && parserCheck.ok && embedCheck.ok && llmCheck.ok;
     res.status(200).json({

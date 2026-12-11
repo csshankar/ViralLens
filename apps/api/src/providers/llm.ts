@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { AnswerStatus, DocType, DocTypeSchema, OutlineItem } from "@virallens/shared";
 import { env } from "../config/env";
+import { formatGeminiError } from "./geminiError";
 
 export interface GeneratedIntelligence {
   docType: DocType;
@@ -46,6 +47,7 @@ export interface LlmProvider {
     apiKeyOverride?: string
   ): Promise<RawGroundedAnswer>;
   checkHealth(apiKeyOverride?: string): Promise<{ ok: boolean; detail: string }>;
+  verifyConnection?(apiKeyOverride?: string): Promise<{ ok: boolean; detail: string }>;
 }
 
 const INTELLIGENCE_RESPONSE_SCHEMA = {
@@ -182,7 +184,8 @@ export class GeminiLlmProvider implements LlmProvider {
         keyTopics: Array.isArray(parsed.keyTopics) ? parsed.keyTopics.map(String).slice(0, 8) : [],
         suggestedQuestions: Array.isArray(parsed.suggestedQuestions) ? parsed.suggestedQuestions.map(String).slice(0, 4) : [],
       };
-    } catch {
+    } catch (err) {
+      console.warn("[gemini] generateDocumentIntelligence fallback:", formatGeminiError(err).message);
       return buildFallbackIntelligence(input);
     }
   }
@@ -210,11 +213,16 @@ export class GeminiLlmProvider implements LlmProvider {
       "5. Preserve exact numbers, units, and Markdown tables when citing tabular data.",
     ].join("\n");
 
-    const response = await client.models.generateContent({
-      model: this.model,
-      contents: [recentHistory ? `RECENT CONVERSATION:\n${recentHistory}\n` : "", `SOURCES:\n${sourcesText}`, `USER QUESTION: ${input.question}`].filter(Boolean).join("\n"),
-      config: { systemInstruction, temperature: 0.0, responseMimeType: "application/json", responseSchema: ANSWER_RESPONSE_SCHEMA },
-    });
+    let response;
+    try {
+      response = await client.models.generateContent({
+        model: this.model,
+        contents: [recentHistory ? `RECENT CONVERSATION:\n${recentHistory}\n` : "", `SOURCES:\n${sourcesText}`, `USER QUESTION: ${input.question}`].filter(Boolean).join("\n"),
+        config: { systemInstruction, temperature: 0.0, responseMimeType: "application/json", responseSchema: ANSWER_RESPONSE_SCHEMA },
+      });
+    } catch (err) {
+      throw formatGeminiError(err);
+    }
     return parseRawAnswer(response.text);
   }
 
@@ -227,6 +235,29 @@ export class GeminiLlmProvider implements LlmProvider {
       ok: true,
       detail: apiKeyOverride?.trim() ? `Configured (BYOK · ${this.model})` : `Configured (${this.model})`,
     };
+  }
+
+  async verifyConnection(apiKeyOverride?: string): Promise<{ ok: boolean; detail: string }> {
+    const client = this.getClient(apiKeyOverride);
+    if (!client) {
+      return { ok: false, detail: "GEMINI_API_KEY not configured" };
+    }
+    try {
+      await client.models.generateContent({
+        model: this.model,
+        contents: "ok",
+        config: { maxOutputTokens: 1, temperature: 0 },
+      });
+      return {
+        ok: true,
+        detail: apiKeyOverride?.trim()
+          ? `Verified live (${this.model} · BYOK)`
+          : `Verified live (${this.model})`,
+      };
+    } catch (err) {
+      const formatted = formatGeminiError(err);
+      return { ok: false, detail: formatted.message };
+    }
   }
 }
 

@@ -70,6 +70,13 @@ export interface HealthResponse {
 
 export const api = {
   health: () => apiFetch<HealthResponse>("/api/health"),
+  verifyHealth: (geminiKeyOverride?: string) =>
+    apiFetch<HealthResponse>(
+      "/api/health?verify=1",
+      geminiKeyOverride?.trim()
+        ? { headers: { "X-Gemini-Api-Key": geminiKeyOverride.trim() } }
+        : undefined
+    ),
 
   me: () => apiFetch<{ user: User }>("/api/auth/me"),
   login: (email: string, password: string) =>

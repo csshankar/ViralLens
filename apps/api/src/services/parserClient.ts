@@ -55,9 +55,15 @@ export class HttpParserClient implements ParserClient {
       const res = await fetch(targetUrl, { signal: AbortSignal.timeout(3000) });
       return res.ok ? { ok: true, detail: "Ready" } : { ok: false, detail: `Parser HTTP ${res.status}` };
     } catch (err) {
+      const hint =
+        process.env.VERCEL && !process.env.PARSER_URL
+          ? " (PARSER_URL service binding not injected)"
+          : process.env.VERCEL && isLocalhostUrl(process.env.PARSER_URL || "")
+          ? " (PARSER_URL is overridden to localhost in Vercel Env Vars — remove it so the service binding works)"
+          : "";
       return {
         ok: false,
-        detail: `Parser unreachable at ${baseUrl}: ${err instanceof Error ? err.message : String(err)}`,
+        detail: `Parser unreachable at ${baseUrl}: ${err instanceof Error ? err.message : String(err)}${hint}`,
       };
     }
   }

@@ -152,10 +152,36 @@ export class QaService {
     let unverifiedWarning: string | null = null;
 
     if (retrieved.length === 0 || (maxSim < this.minRetrievalScore && !hasLexicalHit)) {
-      answerMarkdown =
-        retrieved.length === 0
-          ? "I could not find any active document content matching your scope. Please upload a document or broaden your document filter."
-          : "I could not find sufficiently relevant evidence in your active documents to answer this reliably, so I did not guess.";
+      if (retrieved.length === 0) {
+        const failedRes = await query<{
+          error_message: string | null;
+          ready_count: string;
+        }>(
+          `SELECT
+             (SELECT dv.error_message
+              FROM document_versions dv
+              JOIN documents d ON d.id = dv.document_id
+              WHERE d.user_id = $1 AND dv.status = 'failed'
+              ORDER BY dv.created_at DESC
+              LIMIT 1) AS error_message,
+             (SELECT COUNT(*)::text
+              FROM document_versions dv
+              JOIN documents d ON d.id = dv.document_id
+              WHERE d.user_id = $1 AND dv.is_active = TRUE AND dv.status = 'ready') AS ready_count`,
+          [userId]
+        );
+        const row = failedRes[0];
+        const readyCount = Number(row?.ready_count || 0);
+        if (readyCount === 0 && row?.error_message) {
+          answerMarkdown = `No indexed document content is available yet because your latest upload failed (${row.error_message}). Check the error shown on the document card or open Settings to verify AI & service status.`;
+        } else {
+          answerMarkdown =
+            "I could not find any active document content matching your scope. Please upload a document or broaden your document filter.";
+        }
+      } else {
+        answerMarkdown =
+          "I could not find sufficiently relevant evidence in your active documents to answer this reliably, so I did not guess.";
+      }
     } else {
       const llmSources: RetrievedSourceForLlm[] = retrieved.map((r, idx) => ({
         sourceNumber: idx + 1,

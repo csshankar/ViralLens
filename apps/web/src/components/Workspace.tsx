@@ -378,6 +378,11 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                             </span>
                           )}
                         </div>
+                        {ver?.status === "failed" && ver.errorMessage && (
+                          <p className="badge-err mt-1.5 line-clamp-2 rounded border px-2 py-1 text-[11px]">
+                            {ver.errorMessage}
+                          </p>
+                        )}
                       </button>
                     </div>
                     <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-hairline pt-1.5 text-[11px]">

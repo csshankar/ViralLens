@@ -2,7 +2,7 @@
 
 import { KeyRound, Monitor, Moon, Sun, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { getStoredGeminiKey, setStoredGeminiKey } from "@/lib/api";
+import { getStoredGeminiKey, HealthResponse, setStoredGeminiKey, api } from "@/lib/api";
 
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -39,6 +39,9 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
   const [systemDark, setSystemDark] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<HealthResponse | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
 
   useEffect(() => {
     setTheme(readStoredTheme());
@@ -68,6 +71,8 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
       setTheme(readStoredTheme());
       setApiKey(getStoredGeminiKey());
       setShowKey(false);
+      setTestResult(null);
+      setTestError(null);
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
@@ -100,7 +105,23 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
   function handleClearKey() {
     setApiKey("");
     setStoredGeminiKey("");
+    setTestResult(null);
+    setTestError(null);
     onSaved(false);
+  }
+
+  async function handleTestQuota() {
+    setTesting(true);
+    setTestError(null);
+    try {
+      const res = await api.verifyHealth(apiKey);
+      setTestResult(res);
+    } catch (err) {
+      setTestResult(null);
+      setTestError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTesting(false);
+    }
   }
 
   const themeOptions: Array<{ id: ThemePreference; label: string; icon: React.ReactNode }> = [
@@ -195,6 +216,44 @@ export function SettingsModal({ open, onClose, onSaved }: SettingsModalProps) {
             placeholder="AIza..."
             className="font-mono-meta mt-2.5 block w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-xs text-ink focus:border-copper-600 focus:bg-surface focus:outline-none focus:ring-1 focus:ring-copper-600"
           />
+          <div className="mt-2.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleTestQuota}
+              disabled={testing}
+              className="rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs font-medium text-ink hover:bg-paper-muted disabled:opacity-50"
+            >
+              {testing ? "Testing AI & services..." : "Test Key & Quota"}
+            </button>
+            <span className="text-[11px] text-ink-muted">
+              Runs live Gemini embed + chat check
+            </span>
+          </div>
+          {testError && (
+            <p className="badge-err mt-2 rounded-lg border px-2.5 py-2 text-xs">
+              {testError}
+            </p>
+          )}
+          {testResult && (
+            <div className="mt-2 space-y-1 rounded-lg border border-hairline bg-paper p-2.5 text-[11px]">
+              {[
+                { label: "Parser", s: testResult.services.parser },
+                { label: "Embeddings", s: testResult.services.embeddings },
+                { label: "Chat LLM", s: testResult.services.llm },
+              ].map((item) => (
+                <div key={item.label} className="flex items-start justify-between gap-2">
+                  <span className="font-semibold text-ink">{item.label}</span>
+                  <span
+                    className={`text-right ${
+                      item.s.ok ? "text-ink-muted" : "text-red-500 font-medium"
+                    }`}
+                  >
+                    {item.s.detail}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mt-6 flex items-center justify-between gap-2">
