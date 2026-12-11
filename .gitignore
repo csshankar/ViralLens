@@ -3,7 +3,8 @@ node_modules
 dist
 build
 .env
-.env.local
+.env.*
+!.env.example
 storage/
 apps/parser/.venv/
 apps/parser/__pycache__/
