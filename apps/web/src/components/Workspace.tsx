@@ -31,7 +31,7 @@ import { MarkdownWithCitations } from "./MarkdownWithCitations";
 import { InspectorTab, SourceInspector } from "./SourceInspector";
 import { UploadModal } from "./UploadModal";
 
-const DOC_TYPES: Array<{ value: string; label: string }> = [
+const DOC_TYPES = [
   { value: "all", label: "All Types" },
   { value: "contract", label: "Contracts" },
   { value: "policy", label: "Policies" },
@@ -42,55 +42,49 @@ const DOC_TYPES: Array<{ value: string; label: string }> = [
 
 export function Workspace({ initialUser }: { initialUser: User }) {
   const router = useRouter();
-  const [user] = useState<User>(initialUser);
   const [health, setHealth] = useState<HealthResponse | null>(null);
-
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [scopedDocIds, setScopedDocIds] = useState<string[]>([]);
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(
-    null
-  );
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
 
   const [selectedDoc, setSelectedDoc] = useState<DocumentSummary | null>(null);
-  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const [selectedCitation, setSelectedCitation] = useState<{ msgId?: string; citation: Citation } | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
-
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [uploadTargetDoc, setUploadTargetDoc] = useState<DocumentSummary | null>(
-    null
-  );
-
-  const [deleteTargetDoc, setDeleteTargetDoc] = useState<DocumentSummary | null>(
-    null
-  );
+  const [uploadTargetDoc, setUploadTargetDoc] = useState<DocumentSummary | null>(null);
+  const [deleteTargetDoc, setDeleteTargetDoc] = useState<DocumentSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const docReqSeqRef = useRef(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 5000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 5000);
   }, []);
 
-  const loadDocuments = useCallback(async () => {
+  const loadDocuments = useCallback(async (search = searchQuery, docType = typeFilter) => {
+    const seq = ++docReqSeqRef.current;
     const res = await api.listDocuments({
-      search: searchQuery || undefined,
-      docType: typeFilter !== "all" ? typeFilter : undefined,
+      search: search || undefined,
+      docType: docType !== "all" ? docType : undefined,
     });
+    if (seq !== docReqSeqRef.current) return;
     setDocuments(res.documents);
-    setSelectedDoc((prev) => {
-      if (!prev) return res.documents[0] || null;
-      return res.documents.find((d) => d.id === prev.id) || res.documents[0] || null;
-    });
+    setSelectedDoc((prev) =>
+      prev ? res.documents.find((d) => d.id === prev.id) || res.documents[0] || null : res.documents[0] || null
+    );
   }, [searchQuery, typeFilter]);
 
   const loadConversations = useCallback(async () => {
@@ -100,9 +94,18 @@ export function Workspace({ initialUser }: { initialUser: User }) {
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => {});
-    loadDocuments().catch(() => {});
     loadConversations().catch(() => {});
-  }, [loadDocuments, loadConversations]);
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, [loadConversations]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadDocuments(searchQuery, typeFilter).catch(() => {});
+    }, searchQuery ? 200 : 0);
+    return () => clearTimeout(timer);
+  }, [searchQuery, typeFilter, loadDocuments]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -111,21 +114,18 @@ export function Workspace({ initialUser }: { initialUser: User }) {
   async function selectConversation(convId: string) {
     setActiveConversationId(convId);
     setAskError(null);
-    const res = await api.getMessages(convId);
-    setMessages(res.messages);
-  }
-
-  function startNewChat() {
-    setActiveConversationId(null);
-    setMessages([]);
-    setAskError(null);
+    try {
+      const res = await api.getMessages(convId);
+      setMessages(res.messages);
+    } catch (err) {
+      setAskError(err instanceof Error ? err.message : "Failed to load conversation");
+    }
   }
 
   async function handleAsk(e: React.FormEvent, overrideQuestion?: string) {
     e.preventDefault();
     const qText = (overrideQuestion ?? question).trim();
     if (!qText || asking) return;
-
     setAsking(true);
     setAskError(null);
     if (!overrideQuestion) setQuestion("");
@@ -137,19 +137,17 @@ export function Workspace({ initialUser }: { initialUser: User }) {
           : typeFilter !== "all"
           ? { docTypes: [typeFilter as DocType] }
           : undefined;
-
       const res = await api.askQuestion({
         conversationId: activeConversationId ?? undefined,
         question: qText,
         scope,
       });
-
       setActiveConversationId(res.conversation.id);
       setMessages((prev) => [...prev, res.userMessage, res.assistantMessage]);
       loadConversations().catch(() => {});
 
       if (res.assistantMessage.citations.length > 0) {
-        setSelectedCitation(res.assistantMessage.citations[0]);
+        setSelectedCitation({ msgId: res.assistantMessage.id, citation: res.assistantMessage.citations[0] });
         setInspectorTab("citation");
       }
     } catch (err) {
@@ -163,20 +161,18 @@ export function Workspace({ initialUser }: { initialUser: User }) {
     if (!deleteTargetDoc) return;
     setDeleting(true);
     try {
-      const receipt = await api.hardDeleteDocument(deleteTargetDoc.id);
-      setScopedDocIds((prev) => prev.filter((id) => id !== deleteTargetDoc.id));
-      if (selectedCitation?.documentId === deleteTargetDoc.id) {
-        setSelectedCitation(null);
-      }
+      const target = deleteTargetDoc;
+      const receipt = await api.hardDeleteDocument(target.id);
+      setScopedDocIds((prev) => prev.filter((id) => id !== target.id));
+      if (selectedCitation?.citation.documentId === target.id) setSelectedCitation(null);
       if (activeConversationId) {
         const refreshed = await api.getMessages(activeConversationId);
         setMessages(refreshed.messages);
       }
-      const deletedTitle = deleteTargetDoc.title;
       setDeleteTargetDoc(null);
       await loadDocuments();
       showToast(
-        `Permanently erased "${deletedTitle}" (${receipt.purgedVersions} version(s), ${receipt.purgedChunks} chunks, ${receipt.purgedFiles} file(s)).`
+        `Permanently erased "${target.title}" (${receipt.purgedVersions} version(s), ${receipt.purgedChunks} chunks, ${receipt.purgedFiles} file(s)).`
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Delete failed");
@@ -186,29 +182,23 @@ export function Workspace({ initialUser }: { initialUser: User }) {
   }
 
   async function handleLogout() {
-    await api.logout();
-    router.push("/login");
-  }
-
-  function toggleDocScope(docId: string) {
-    setScopedDocIds((prev) =>
-      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
-    );
-  }
-
-  const starterQuestions = useMemo(() => {
-    const pool: Array<{ docTitle: string; question: string }> = [];
-    for (const d of documents) {
-      for (const q of d.suggestedQuestions.slice(0, 2)) {
-        pool.push({ docTitle: d.title, question: q });
-      }
+    try {
+      await api.logout();
+    } finally {
+      router.push("/login");
     }
-    return pool.slice(0, 6);
-  }, [documents]);
+  }
+
+  const starterQuestions = useMemo(
+    () =>
+      documents
+        .flatMap((d) => d.suggestedQuestions.slice(0, 2).map((q) => ({ docTitle: d.title, question: q })))
+        .slice(0, 6),
+    [documents]
+  );
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-paper text-ink">
-      {/* Header */}
       <header className="flex shrink-0 items-center justify-between border-b border-hairline bg-white px-4 py-2.5">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-white">
@@ -216,17 +206,14 @@ export function Workspace({ initialUser }: { initialUser: User }) {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold tracking-tight text-ink">
-                ViralLens
-              </span>
+              <span className="text-sm font-bold tracking-tight text-ink">ViralLens</span>
               <span className="font-mono-meta inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
                 <Lock className="h-2.5 w-2.5" />
                 Private Vault
               </span>
             </div>
             <p className="font-mono-meta text-[11px] text-ink-muted">
-              embed:{health?.services.embeddings.model || "embeddinggemma"}
-              {" • "}
+              embed:{health?.services.embeddings.model || "embeddinggemma"} •{" "}
               {health?.services.llm.ok ? health.services.llm.detail : "LLM check"}
             </p>
           </div>
@@ -235,19 +222,14 @@ export function Workspace({ initialUser }: { initialUser: User }) {
         <div className="flex items-center gap-3">
           {health && !health.ok && (
             <span
-              title={[
-                health.services.database.detail,
-                health.services.parser.detail,
-                health.services.embeddings.detail,
-                health.services.llm.detail,
-              ].join(" | ")}
+              title={Object.values(health.services).map((s) => s.detail).join(" | ")}
               className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900"
             >
               <AlertCircle className="h-3.5 w-3.5" />
               Service warning
             </span>
           )}
-          <span className="font-mono-meta text-xs text-ink-muted">{user.email}</span>
+          <span className="font-mono-meta text-xs text-ink-muted">{initialUser.email}</span>
           <button
             type="button"
             onClick={handleLogout}
@@ -265,7 +247,6 @@ export function Workspace({ initialUser }: { initialUser: User }) {
         </div>
       )}
 
-      {/* 3-Column Instrument Panel Workspace */}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[310px_1fr_390px]">
         {/* Left Sidebar: Document Library */}
         <aside className="flex min-h-0 flex-col border-r border-hairline bg-white">
@@ -281,7 +262,6 @@ export function Workspace({ initialUser }: { initialUser: User }) {
               <Upload className="h-4 w-4" />
               Upload Document
             </button>
-
             <div className="relative mt-2.5">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink-muted" />
               <input
@@ -293,7 +273,6 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                 className="w-full rounded-lg border border-hairline bg-paper py-1.5 pl-8 pr-3 text-xs text-ink focus:border-copper-600 focus:bg-white focus:outline-none"
               />
             </div>
-
             <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
               {DOC_TYPES.map((t) => (
                 <button
@@ -322,21 +301,20 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                 const isSelected = selectedDoc?.id === doc.id;
                 const isScoped = scopedDocIds.includes(doc.id);
                 const ver = doc.activeVersion || doc.latestVersion;
-
                 return (
                   <div
                     key={doc.id}
                     className={`rounded-lg border p-2.5 transition ${
-                      isSelected
-                        ? "border-copper-600 bg-white ring-1 ring-copper-600/20"
-                        : "border-hairline bg-white hover:border-ink-muted/50"
+                      isSelected ? "border-copper-600 bg-white ring-1 ring-copper-600/20" : "border-hairline bg-white hover:border-ink-muted/50"
                     }`}
                   >
                     <div className="flex items-start gap-2">
                       <input
                         type="checkbox"
                         checked={isScoped}
-                        onChange={() => toggleDocScope(doc.id)}
+                        onChange={() =>
+                          setScopedDocIds((prev) => (prev.includes(doc.id) ? prev.filter((id) => id !== doc.id) : [...prev, doc.id]))
+                        }
                         aria-label={`Limit Q&A scope to ${doc.title}`}
                         title="Check to restrict Q&A to selected document(s)"
                         className="mt-1 rounded border-hairline accent-copper-600"
@@ -350,9 +328,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                         className="min-w-0 flex-1 text-left"
                       >
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-xs font-semibold text-ink">
-                            {doc.title}
-                          </span>
+                          <span className="truncate text-xs font-semibold text-ink">{doc.title}</span>
                           {ver && (
                             <span
                               className={`font-mono-meta shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
@@ -363,15 +339,12 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                                   : "bg-amber-100 text-amber-900"
                               }`}
                             >
-                              v{ver.versionNumber}{" "}
-                              {ver.status !== "ready" ? ver.status : ""}
+                              v{ver.versionNumber} {ver.status !== "ready" ? ver.status : ""}
                             </span>
                           )}
                         </div>
                         <div className="font-mono-meta mt-1 flex items-center gap-2 text-[11px] text-ink-muted">
-                          {doc.docType && (
-                            <span className="font-sans capitalize">{doc.docType}</span>
-                          )}
+                          {doc.docType && <span className="font-sans capitalize">{doc.docType}</span>}
                           {ver?.pageCount && (
                             <span className="inline-flex items-center gap-0.5">
                               <FileText className="h-3 w-3" />
@@ -387,7 +360,6 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                         </div>
                       </button>
                     </div>
-
                     <div className="mt-2 flex items-center justify-end gap-2.5 border-t border-hairline pt-1.5 text-[11px]">
                       <button
                         type="button"
@@ -417,12 +389,15 @@ export function Workspace({ initialUser }: { initialUser: User }) {
 
         {/* Center: Grounded Q&A */}
         <main className="flex min-h-0 flex-col bg-paper">
-          {/* Conversation & Scope Bar */}
           <div className="flex items-center justify-between gap-2 border-b border-hairline bg-white px-4 py-2">
             <div className="flex items-center gap-2 overflow-x-auto">
               <button
                 type="button"
-                onClick={startNewChat}
+                onClick={() => {
+                  setActiveConversationId(null);
+                  setMessages([]);
+                  setAskError(null);
+                }}
                 className="inline-flex shrink-0 items-center gap-1 rounded-md border border-hairline bg-paper px-2.5 py-1 text-xs font-medium text-ink hover:bg-paper-muted"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" />
@@ -443,45 +418,30 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                 </button>
               ))}
             </div>
-
             <div className="font-mono-meta shrink-0 text-[11px] text-ink-muted">
               Scope:{" "}
               <span className="font-semibold text-ink">
-                {scopedDocIds.length > 0
-                  ? `${scopedDocIds.length} doc(s)`
-                  : typeFilter !== "all"
-                  ? `${typeFilter}`
-                  : "All active"}
+                {scopedDocIds.length > 0 ? `${scopedDocIds.length} doc(s)` : typeFilter !== "all" ? typeFilter : "All active"}
               </span>
               {scopedDocIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setScopedDocIds([])}
-                  className="ml-1.5 font-sans text-copper-700 hover:underline"
-                >
+                <button type="button" onClick={() => setScopedDocIds([])} className="ml-1.5 font-sans text-copper-700 hover:underline">
                   Clear
                 </button>
               )}
             </div>
           </div>
 
-          {/* Messages */}
           <div className="flex-1 overflow-y-auto p-5">
             {messages.length === 0 ? (
               <div className="mx-auto max-w-2xl py-8">
                 <div className="rounded-xl border border-hairline bg-white p-6">
                   <div className="flex items-center gap-2 text-copper-700">
                     <Sparkles className="h-4 w-4" />
-                    <h2 className="text-base font-semibold text-ink">
-                      Ask questions grounded in your active documents
-                    </h2>
+                    <h2 className="text-base font-semibold text-ink">Ask questions grounded in your active documents</h2>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-                    Every answer cites the exact document version, page, and table
-                    or paragraph it came from. If your documents don&apos;t contain the
-                    answer, ViralLens tells you instead of guessing.
+                    Every answer cites the exact document version, page, and table or paragraph it came from. If your documents don&apos;t contain the answer, ViralLens tells you instead of guessing.
                   </p>
-
                   {starterQuestions.length > 0 && (
                     <div className="mt-5">
                       <p className="font-mono-meta text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -495,12 +455,8 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                             onClick={(e) => handleAsk(e, item.question)}
                             className="rounded-lg border border-hairline bg-paper p-3 text-left transition hover:border-copper-600 hover:bg-copper-50"
                           >
-                            <p className="font-mono-meta text-[10px] font-semibold uppercase text-copper-700">
-                              {item.docTitle}
-                            </p>
-                            <p className="mt-0.5 text-xs font-medium text-ink">
-                              {item.question}
-                            </p>
+                            <p className="font-mono-meta text-[10px] font-semibold uppercase text-copper-700">{item.docTitle}</p>
+                            <p className="mt-0.5 text-xs font-medium text-ink">{item.question}</p>
                           </button>
                         ))}
                       </div>
@@ -513,15 +469,10 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                 {messages.map((msg) =>
                   msg.role === "user" ? (
                     <div key={msg.id} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">
-                        {msg.content}
-                      </div>
+                      <div className="max-w-[85%] rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">{msg.content}</div>
                     </div>
                   ) : (
-                    <div
-                      key={msg.id}
-                      className="rounded-xl border border-hairline bg-white p-5"
-                    >
+                    <div key={msg.id} className="rounded-xl border border-hairline bg-white p-5">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         {msg.status === "insufficient_evidence" ? (
                           <span className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
@@ -531,10 +482,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                         ) : (
                           <span className="inline-flex items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            {msg.status === "partial"
-                              ? "Partially Grounded"
-                              : "Grounded"}{" "}
-                            ({msg.citations.length} source
+                            {msg.status === "partial" ? "Partially Grounded" : "Grounded"} ({msg.citations.length} source
                             {msg.citations.length === 1 ? "" : "s"})
                           </span>
                         )}
@@ -544,7 +492,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                         content={msg.content}
                         citations={msg.citations}
                         onSelectCitation={(c) => {
-                          setSelectedCitation(c);
+                          setSelectedCitation({ msgId: msg.id, citation: c });
                           setInspectorTab("citation");
                         }}
                       />
@@ -561,46 +509,34 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                             Sources Used (click to inspect)
                           </p>
                           <div className="flex flex-wrap gap-1.5">
-                            {msg.citations.map((c) => (
-                              <button
-                                key={`${msg.id}-c-${c.index}`}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedCitation(c);
-                                  setInspectorTab("citation");
-                                }}
-                                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs transition ${
-                                  selectedCitation?.chunkId === c.chunkId &&
-                                  selectedCitation?.index === c.index
-                                    ? "border-copper-600 bg-copper-50 text-ink"
-                                    : "border-hairline bg-paper text-ink hover:border-copper-600"
-                                }`}
-                              >
-                                <span className="font-mono-meta font-bold text-copper-700">
-                                  [{c.index}]
-                                </span>
-                                <span className="max-w-[160px] truncate font-medium">
-                                  {c.documentTitle}
-                                </span>
-                                {c.versionNumber && (
-                                  <span className="font-mono-meta text-[10px] text-ink-muted">
-                                    v{c.versionNumber}
-                                  </span>
-                                )}
-                                {c.pageStart && (
-                                  <span className="font-mono-meta text-[10px] text-ink-muted">
-                                    p.{c.pageStart}
-                                  </span>
-                                )}
-                              </button>
-                            ))}
+                            {msg.citations.map((c) => {
+                              const isActiveCit =
+                                selectedCitation?.msgId === msg.id && selectedCitation?.citation.index === c.index;
+                              return (
+                                <button
+                                  key={`${msg.id}-c-${c.index}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCitation({ msgId: msg.id, citation: c });
+                                    setInspectorTab("citation");
+                                  }}
+                                  className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs transition ${
+                                    isActiveCit ? "border-copper-600 bg-copper-50 text-ink" : "border-hairline bg-paper text-ink hover:border-copper-600"
+                                  }`}
+                                >
+                                  <span className="font-mono-meta font-bold text-copper-700">[{c.index}]</span>
+                                  <span className="max-w-[160px] truncate font-medium">{c.documentTitle}</span>
+                                  {c.versionNumber && <span className="font-mono-meta text-[10px] text-ink-muted">v{c.versionNumber}</span>}
+                                  {c.pageStart && <span className="font-mono-meta text-[10px] text-ink-muted">p.{c.pageStart}</span>}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       )}
                     </div>
                   )
                 )}
-
                 {asking && (
                   <div className="rounded-xl border border-hairline bg-white p-4 text-xs text-ink-muted">
                     Searching active document versions &amp; verifying citations...
@@ -611,17 +547,11 @@ export function Workspace({ initialUser }: { initialUser: User }) {
             )}
           </div>
 
-          {/* Ask Form */}
           <div className="border-t border-hairline bg-white p-3">
             {askError && (
-              <p className="mb-2 rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-800">
-                {askError}
-              </p>
+              <p className="mb-2 rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-800">{askError}</p>
             )}
-            <form
-              onSubmit={(e) => handleAsk(e)}
-              className="mx-auto flex max-w-3xl gap-2"
-            >
+            <form onSubmit={(e) => handleAsk(e)} className="mx-auto flex max-w-3xl gap-2">
               <input
                 type="text"
                 aria-label="Ask a question about your documents"
@@ -642,27 +572,21 @@ export function Workspace({ initialUser }: { initialUser: User }) {
           </div>
         </main>
 
-        {/* Right Sidebar: Source & Document Inspector */}
         <SourceInspector
           activeTab={inspectorTab}
           onTabChange={setInspectorTab}
-          selectedCitation={selectedCitation}
+          selectedCitation={selectedCitation?.citation ?? null}
           selectedDocument={selectedDoc}
-          onSelectQuestion={(q) => {
-            setQuestion(q);
-          }}
+          onSelectQuestion={(q) => setQuestion(q)}
           onRequestUploadVersion={(doc) => {
             setUploadTargetDoc(doc);
             setUploadOpen(true);
           }}
           onRequestDeleteDocument={(doc) => setDeleteTargetDoc(doc)}
-          onVersionDeleted={() => {
-            loadDocuments().catch(() => {});
-          }}
+          onVersionDeleted={() => loadDocuments().catch(() => {})}
         />
       </div>
 
-      {/* Native Modals */}
       <UploadModal
         open={uploadOpen}
         targetDocument={uploadTargetDoc}

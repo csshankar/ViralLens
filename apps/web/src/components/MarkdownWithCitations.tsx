@@ -16,8 +16,7 @@ function renderTextWithCitations(
   citations: Citation[],
   onSelectCitation?: (citation: Citation) => void
 ): React.ReactNode {
-  const parts = text.split(/(\[\d+\])/g);
-  return parts.map((part, idx) => {
+  return text.split(/(\[\d+\])/g).map((part, idx) => {
     const match = part.match(/^\[(\d+)\]$/);
     if (!match) return part;
 
@@ -58,6 +57,18 @@ function mapChildrenWithCitations(
     if (typeof child === "string") {
       return renderTextWithCitations(child, citations, onSelectCitation);
     }
+    if (
+      React.isValidElement<{ children?: React.ReactNode }>(child) &&
+      child.type !== "code" &&
+      child.type !== "pre" &&
+      child.type !== "button" &&
+      child.props.children !== undefined
+    ) {
+      return React.cloneElement(child, {
+        ...child.props,
+        children: mapChildrenWithCitations(child.props.children, citations, onSelectCitation),
+      });
+    }
     return child;
   });
 }
@@ -67,30 +78,26 @@ export function MarkdownWithCitations({
   citations = [],
   onSelectCitation,
 }: MarkdownWithCitationsProps) {
+  const wrap =
+    (Tag: "p" | "li" | "td" | "th" | "blockquote" | "h1" | "h2" | "h3") =>
+    ({ children }: { children?: React.ReactNode }) =>
+      <Tag>{mapChildrenWithCitations(children, citations, onSelectCitation)}</Tag>;
+
   return (
     <div className="markdown-body">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          p: ({ children }) => (
-            <p>{mapChildrenWithCitations(children, citations, onSelectCitation)}</p>
-          ),
-          li: ({ children }) => (
-            <li>{mapChildrenWithCitations(children, citations, onSelectCitation)}</li>
-          ),
-          td: ({ children }) => (
-            <td>{mapChildrenWithCitations(children, citations, onSelectCitation)}</td>
-          ),
-          th: ({ children }) => (
-            <th>{mapChildrenWithCitations(children, citations, onSelectCitation)}</th>
-          ),
+          p: wrap("p"),
+          li: wrap("li"),
+          td: wrap("td"),
+          th: wrap("th"),
+          blockquote: wrap("blockquote"),
+          h1: wrap("h1"),
+          h2: wrap("h2"),
+          h3: wrap("h3"),
           table: ({ children }) => (
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Data table"
-              className="table-wrapper my-3"
-            >
+            <div tabIndex={0} role="region" aria-label="Data table" className="table-wrapper my-3">
               <table>{children}</table>
             </div>
           ),

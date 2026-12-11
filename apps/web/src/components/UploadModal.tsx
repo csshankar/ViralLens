@@ -19,6 +19,7 @@ export function UploadModal({
   onUploaded,
 }: UploadModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const autoTitleRef = useRef("");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [duplicateMatch, setDuplicateMatch] = useState<DocumentSummary | null>(null);
@@ -31,6 +32,7 @@ export function UploadModal({
     if (!dialog) return;
     if (open && !dialog.open) {
       setFile(null);
+      autoTitleRef.current = "";
       setTitle(targetDocument ? targetDocument.title : "");
       setDuplicateMatch(null);
       setMode(targetDocument ? "replace" : "new");
@@ -55,15 +57,19 @@ export function UploadModal({
   async function handleFileChange(selected: File | null) {
     setFile(selected);
     setError(null);
+    setDuplicateMatch(null);
     if (!selected || targetDocument) return;
 
     const guessedTitle = selected.name.replace(/\.[^.]+$/, "");
-    if (!title.trim()) {
+    const shouldAutoFill = !title.trim() || title.trim() === autoTitleRef.current;
+    const effectiveTitle = shouldAutoFill ? guessedTitle : title.trim();
+    if (shouldAutoFill) {
+      autoTitleRef.current = guessedTitle;
       setTitle(guessedTitle);
     }
 
     try {
-      const { match } = await api.checkDuplicate(title.trim() || guessedTitle);
+      const { match } = await api.checkDuplicate(effectiveTitle);
       setDuplicateMatch(match);
       if (match) setMode("replace");
     } catch {
@@ -81,32 +87,21 @@ export function UploadModal({
     setSubmitting(true);
     setError(null);
     try {
-      let doc: DocumentSummary;
-      if (targetDocument) {
-        const res = await api.uploadNewVersion(targetDocument.id, file);
-        doc = res.document;
-      } else if (duplicateMatch && mode === "replace") {
-        const res = await api.uploadDocument(file, {
-          replaceDocumentId: duplicateMatch.id,
-        });
-        doc = res.document;
-      } else {
-        const res = await api.uploadDocument(file, {
-          title: title.trim() || undefined,
-        });
-        doc = res.document;
-      }
+      const res = targetDocument
+        ? await api.uploadNewVersion(targetDocument.id, file)
+        : duplicateMatch && mode === "replace"
+        ? await api.uploadDocument(file, { replaceDocumentId: duplicateMatch.id })
+        : await api.uploadDocument(file, { title: title.trim() || undefined });
 
+      const doc = res.document;
       if (doc.latestVersion?.status === "failed") {
         setError(
           doc.latestVersion.errorMessage ||
             "Document could not be parsed cleanly. Check the file format or OCR requirement."
         );
         onUploaded(doc);
-        setSubmitting(false);
         return;
       }
-
       onUploaded(doc);
       onClose();
     } catch (err) {
@@ -124,13 +119,8 @@ export function UploadModal({
     >
       <form onSubmit={handleSubmit} className="p-6">
         <div className="flex items-center justify-between">
-          <h1
-            id="upload-modal-title"
-            className="text-lg font-semibold text-ink"
-          >
-            {targetDocument
-              ? `Upload New Version of "${targetDocument.title}"`
-              : "Upload Private Document"}
+          <h1 id="upload-modal-title" className="text-lg font-semibold text-ink">
+            {targetDocument ? `Upload New Version of "${targetDocument.title}"` : "Upload Private Document"}
           </h1>
           <button
             type="button"
@@ -143,8 +133,7 @@ export function UploadModal({
         </div>
 
         <p className="mt-1 text-xs text-ink-muted">
-          Supports PDF (with table extraction), DOCX, XLSX, CSV, Markdown, and TXT.
-          Indexed locally via EmbeddingGemma 2.
+          Supports PDF (with table extraction), DOCX, XLSX, CSV, Markdown, and TXT. Indexed locally via EmbeddingGemma.
         </p>
 
         {targetDocument && (
@@ -162,10 +151,7 @@ export function UploadModal({
 
         <div className="mt-4 space-y-4">
           <div>
-            <label
-              htmlFor="doc-file-input"
-              className="block text-sm font-medium text-ink"
-            >
+            <label htmlFor="doc-file-input" className="block text-sm font-medium text-ink">
               Document file
             </label>
             <div className="mt-1.5 flex items-center justify-center rounded-lg border border-dashed border-hairline bg-paper px-4 py-6 hover:border-copper-600">
@@ -191,10 +177,7 @@ export function UploadModal({
 
           {!targetDocument && (
             <div>
-              <label
-                htmlFor="doc-title-input"
-                className="block text-sm font-medium text-ink"
-              >
+              <label htmlFor="doc-title-input" className="block text-sm font-medium text-ink">
                 Document title
               </label>
               <input
@@ -219,23 +202,11 @@ export function UploadModal({
               </p>
               <div className="mt-2 space-y-1.5">
                 <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="dupMode"
-                    checked={mode === "replace"}
-                    onChange={() => setMode("replace")}
-                  />
-                  <span>
-                    Upload as new version (supersedes old version immediately)
-                  </span>
+                  <input type="radio" name="dupMode" checked={mode === "replace"} onChange={() => setMode("replace")} />
+                  <span>Upload as new version (supersedes old version immediately)</span>
                 </label>
                 <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="dupMode"
-                    checked={mode === "new"}
-                    onChange={() => setMode("new")}
-                  />
+                  <input type="radio" name="dupMode" checked={mode === "new"} onChange={() => setMode("new")} />
                   <span>Keep as a separate document</span>
                 </label>
               </div>
@@ -243,9 +214,7 @@ export function UploadModal({
           )}
 
           {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-              {error}
-            </p>
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{error}</p>
           )}
         </div>
 
