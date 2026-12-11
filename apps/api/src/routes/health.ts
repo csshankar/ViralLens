@@ -36,7 +36,7 @@ export function createHealthRouter(deps: {
     ]);
 
     const allOk = dbCheck.ok && parserCheck.ok && embedCheck.ok && llmCheck.ok;
-    res.status(allOk ? 200 : 200).json({
+    res.status(200).json({
       ok: allOk,
       services: {
         database: dbCheck,

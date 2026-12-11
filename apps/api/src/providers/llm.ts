@@ -4,7 +4,7 @@ import {
   DocType,
   DocTypeSchema,
   OutlineItem,
-} from "@docvault/shared";
+} from "@virallens/shared";
 import { env } from "../config/env";
 
 export interface GeneratedIntelligence {
@@ -361,6 +361,31 @@ export class OllamaLlmProvider implements LlmProvider {
   }
 
   async checkHealth(): Promise<{ ok: boolean; detail: string }> {
-    return { ok: true, detail: `Ollama local LLM (${this.model})` };
+    try {
+      const res = await fetch(`${this.baseUrl}/api/tags`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) {
+        return { ok: false, detail: `Ollama HTTP ${res.status}` };
+      }
+      const data = (await res.json()) as { models?: Array<{ name: string }> };
+      const models = (data.models || []).map((m) => m.name);
+      const hasModel = models.some(
+        (m) => m === this.model || m.startsWith(`${this.model}:`)
+      );
+      return hasModel
+        ? { ok: true, detail: `Ollama local LLM (${this.model})` }
+        : {
+            ok: false,
+            detail: `Ollama reachable, but chat model "${this.model}" is not pulled`,
+          };
+    } catch (err) {
+      return {
+        ok: false,
+        detail: `Ollama unreachable at ${this.baseUrl}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      };
+    }
   }
 }
