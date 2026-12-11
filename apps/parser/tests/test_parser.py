@@ -1,3 +1,4 @@
+import base64
 from pathlib import Path
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -93,3 +94,12 @@ def test_parse_endpoint_handlers_csv_and_markdown(tmp_path: Path):
     assert md_body["tableCount"] == 1
     assert any(c["chunkType"] == "prose" for c in md_body["chunks"])
     assert any(c["chunkType"] == "table" for c in md_body["chunks"])
+
+    b64_body = parse_document(
+        ParseRequest(
+            file_content_base64=base64.b64encode(md_file.read_bytes()).decode("ascii"),
+            filename="policy.md",
+        )
+    )
+    assert b64_body["tableCount"] == 1
+    assert len(b64_body["chunks"]) == len(md_body["chunks"])

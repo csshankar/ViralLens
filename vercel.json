@@ -1,0 +1,43 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "api": {
+      "root": "apps/api",
+      "framework": "express",
+      "entrypoint": "src/index.ts",
+      "buildCommand": "npm --prefix ../../packages/shared run build && npm run build",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "parser",
+          "format": "url",
+          "env": "PARSER_URL"
+        }
+      ]
+    },
+    "parser": {
+      "root": "apps/parser",
+      "framework": "fastapi",
+      "entrypoint": "main:app"
+    },
+    "web": {
+      "root": "apps/web",
+      "framework": "nextjs",
+      "buildCommand": "npm --prefix ../../packages/shared run build && npm run build"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ]
+}

@@ -10,7 +10,10 @@ export async function runMigrations(): Promise<void> {
     );
   `);
 
-  const migrationsDir = path.resolve(__dirname, "migrations");
+  const compiledDir = path.resolve(__dirname, "migrations");
+  const migrationsDir = fs.existsSync(compiledDir)
+    ? compiledDir
+    : path.resolve(process.cwd(), "src/db/migrations");
   const files = fs
     .readdirSync(migrationsDir)
     .filter((f) => f.endsWith(".sql"))

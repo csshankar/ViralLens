@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 
@@ -21,7 +22,13 @@ const EnvSchema = z.object({
     .string()
     .default("false")
     .transform((v) => v === "true"),
-  STORAGE_ROOT: z.string().default(path.resolve(process.cwd(), "../../storage")),
+  STORAGE_ROOT: z
+    .string()
+    .default(
+      process.env.VERCEL
+        ? path.join(os.tmpdir(), "virallens-storage")
+        : path.resolve(process.cwd(), "../../storage")
+    ),
   PARSER_URL: z.string().url().default("http://127.0.0.1:8001"),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434"),
   OLLAMA_EMBED_MODEL: z.string().min(1).default("embeddinggemma"),

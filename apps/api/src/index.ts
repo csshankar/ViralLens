@@ -1,16 +1,41 @@
+import express from "express";
 import { createApp } from "./app";
 import { env } from "./config/env";
 import { runMigrations } from "./db/migrate";
 
-async function start() {
-  await runMigrations();
-  const app = createApp();
-  app.listen(env.API_PORT, () => {
-    console.log(`[api] ViralLens Express API listening on http://localhost:${env.API_PORT}`);
-  });
+let migrationPromise: Promise<void> | null = null;
+function ensureMigrated(): Promise<void> {
+  if (!migrationPromise) {
+    migrationPromise = runMigrations().catch((err) => {
+      migrationPromise = null;
+      throw err;
+    });
+  }
+  return migrationPromise;
 }
 
-start().catch((err) => {
-  console.error("[api] Failed to start:", err);
-  process.exit(1);
+const server = express();
+server.use(async (_req, _res, next) => {
+  try {
+    await ensureMigrated();
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
+server.use(createApp());
+
+export default server;
+
+if (!process.env.VERCEL && require.main === module) {
+  ensureMigrated()
+    .then(() => {
+      server.listen(env.API_PORT, () => {
+        console.log(`[api] ViralLens Express API listening on http://localhost:${env.API_PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error("[api] Failed to start:", err);
+      process.exit(1);
+    });
+}

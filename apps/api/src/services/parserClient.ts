@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { ParseResult, ParseResultSchema } from "@virallens/shared";
 import { env } from "../config/env";
 
@@ -6,23 +7,41 @@ export interface ParserClient {
   checkHealth(): Promise<{ ok: boolean; detail: string }>;
 }
 
-export class HttpParserClient implements ParserClient {
-  private readonly baseUrl: string;
+const isLocalhostUrl = (url: string): boolean =>
+  /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(url);
 
-  constructor(baseUrl = env.PARSER_URL) {
-    this.baseUrl = baseUrl.replace(/\/$/, "");
+export class HttpParserClient implements ParserClient {
+  constructor(private readonly explicitBaseUrl?: string) {}
+
+  private resolveUrl(subpath: string): { baseUrl: string; targetUrl: string } {
+    const raw = (this.explicitBaseUrl || process.env.PARSER_URL || env.PARSER_URL).trim();
+    const normalizedBase = raw.endsWith("/") ? raw : `${raw}/`;
+    const cleanPath = subpath.replace(/^\/+/, "");
+    return {
+      baseUrl: raw.replace(/\/$/, ""),
+      targetUrl: new URL(cleanPath, normalizedBase).toString(),
+    };
   }
 
   async parseFile(input: { filePath: string; mimeType: string; filename: string }): Promise<ParseResult> {
-    const response = await fetch(`${this.baseUrl}/parse`, {
+    const { baseUrl, targetUrl } = this.resolveUrl("parse");
+    const sendInlineContent = Boolean(process.env.VERCEL) || !isLocalhostUrl(baseUrl);
+    const body: Record<string, unknown> = {
+      mime_type: input.mimeType,
+      filename: input.filename,
+    };
+    if (sendInlineContent) {
+      const fileBuf = await fs.promises.readFile(input.filePath);
+      body.file_content_base64 = fileBuf.toString("base64");
+    } else {
+      body.file_path = input.filePath;
+    }
+
+    const response = await fetch(targetUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(120_000),
-      body: JSON.stringify({
-        file_path: input.filePath,
-        mime_type: input.mimeType,
-        filename: input.filename,
-      }),
+      body: JSON.stringify(body),
     });
     if (!response.ok) {
       throw new Error(`Parser error (${response.status}): ${await response.text()}`);
@@ -31,13 +50,14 @@ export class HttpParserClient implements ParserClient {
   }
 
   async checkHealth(): Promise<{ ok: boolean; detail: string }> {
+    const { baseUrl, targetUrl } = this.resolveUrl("health");
     try {
-      const res = await fetch(`${this.baseUrl}/health`, { signal: AbortSignal.timeout(3000) });
+      const res = await fetch(targetUrl, { signal: AbortSignal.timeout(3000) });
       return res.ok ? { ok: true, detail: "Ready" } : { ok: false, detail: `Parser HTTP ${res.status}` };
     } catch (err) {
       return {
         ok: false,
-        detail: `Parser unreachable at ${this.baseUrl}: ${err instanceof Error ? err.message : String(err)}`,
+        detail: `Parser unreachable at ${baseUrl}: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
   }

@@ -23,20 +23,22 @@ export function signSessionToken(user: AuthUser): string {
 }
 
 export function setSessionCookie(res: Response, token: string): void {
+  const secure = env.COOKIE_SECURE || Boolean(process.env.VERCEL);
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: env.COOKIE_SECURE ? "none" : "lax",
-    secure: env.COOKIE_SECURE,
+    sameSite: env.COOKIE_SECURE && !process.env.VERCEL ? "none" : "lax",
+    secure,
     path: "/",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
 
 export function clearSessionCookie(res: Response): void {
+  const secure = env.COOKIE_SECURE || Boolean(process.env.VERCEL);
   res.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
-    sameSite: env.COOKIE_SECURE ? "none" : "lax",
-    secure: env.COOKIE_SECURE,
+    sameSite: env.COOKIE_SECURE && !process.env.VERCEL ? "none" : "lax",
+    secure,
     path: "/",
   });
 }
@@ -85,7 +87,14 @@ export function requireSameOriginOnMutate(
     return;
   }
   const allowedOrigins = env.CORS_ORIGIN.split(",").map((s) => s.trim());
-  if (!allowedOrigins.includes(origin)) {
+  const isSameHost = (() => {
+    try {
+      return Boolean(req.headers.host && new URL(origin).host === req.headers.host);
+    } catch {
+      return false;
+    }
+  })();
+  if (!isSameHost && !allowedOrigins.includes(origin)) {
     res.status(403).json({ error: "Cross-origin request rejected" });
     return;
   }
