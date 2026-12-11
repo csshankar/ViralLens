@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 
-export const SESSION_COOKIE_NAME = "docvault_session";
+export const SESSION_COOKIE_NAME = "virallens_session";
 
 export interface AuthUser {
   id: string;

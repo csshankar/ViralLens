@@ -1,4 +1,4 @@
-import { AskScope, ChunkType } from "@docvault/shared";
+import { AskScope, ChunkType } from "@virallens/shared";
 import { query } from "../db/pool";
 import { EmbeddingProvider } from "../providers/embedding";
 

@@ -1,4 +1,4 @@
-import { AskQuestionRequestSchema } from "@docvault/shared";
+import { AskQuestionRequestSchema } from "@virallens/shared";
 import { Router } from "express";
 import { z } from "zod";
 import { AuthenticatedRequest, requireAuth } from "../middleware/auth";

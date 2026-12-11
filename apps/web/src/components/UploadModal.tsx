@@ -1,6 +1,6 @@
 "use client";
 
-import { DocumentSummary } from "@docvault/shared";
+import { DocumentSummary } from "@virallens/shared";
 import { FileUp, Layers, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";

@@ -15,7 +15,7 @@ from extractors.office_extractor import (
 )
 from extractors.pdf_extractor import extract_pdf
 
-app = FastAPI(title="DocVault Table-Aware Parser", version="1.0.0")
+app = FastAPI(title="ViralLens Table-Aware Parser", version="1.0.0")
 
 
 class ParseRequest(BaseModel):
@@ -26,7 +26,7 @@ class ParseRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "docvault-parser"}
+    return {"status": "ok", "service": "virallens-parser"}
 
 
 @app.post("/parse")

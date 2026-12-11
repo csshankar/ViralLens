@@ -1,6 +1,6 @@
-# DocVault — Private, Grounded, Version-Aware Document Q&A
+# ViralLens — Private, Grounded, Version-Aware Document Q&A
 
-DocVault is a full-stack document intelligence and Q&A workspace (`Next.js` + `Tailwind CSS` frontend, `Express` backend, `FastAPI` Python table-aware parser, `PostgreSQL + pgvector`, local `Ollama` embeddings, and `Gemini` synthesis) built for high-trust queries where citations, version currency, and verified deletion matter.
+ViralLens is a full-stack document intelligence and Q&A workspace (`Next.js` + `Tailwind CSS` frontend, `Express` backend, `FastAPI` Python table-aware parser, `PostgreSQL + pgvector`, local `Ollama` embeddings, and `Gemini` synthesis) built for high-trust queries where citations, version currency, and verified deletion matter.
 
 ---
 
@@ -43,10 +43,10 @@ DocVault is a full-stack document intelligence and Q&A workspace (`Next.js` + `T
    ```
    `scripts/start.mjs` automatically:
    - Creates `.env` from `.env.example` if missing
-   - Starts `docvault_postgres` (`docker compose up -d`) and waits for port `5432`
+   - Starts `virallens_postgres` (`docker compose up -d`) and waits for port `5432`
    - Starts `ollama serve` if not already running and pulls `OLLAMA_EMBED_MODEL` (`embeddinggemma`) if missing
    - Creates `apps/parser/.venv` and installs `apps/parser/requirements.txt` if missing
-   - Builds `@docvault/shared` and runs `npm run db:migrate`
+   - Builds `@virallens/shared` and runs `npm run db:migrate`
    - Launches **Parser** (`http://127.0.0.1:8001`), **API** (`http://localhost:4000`), and **Web UI** (`http://localhost:3000`)
 
 Open **`http://localhost:3000`** in your browser. Press `Ctrl+C` to stop the services started by the launcher.
@@ -119,7 +119,7 @@ apps\parser\.venv\Scripts\python -m pytest apps\parser\tests -c apps\parser\pyte
 
 ### 3. Hybrid Retrieval & Citation Verification (`retrievalService.ts`, `qaService.ts`)
 - **Hybrid RRF search**: Retrieves the top 25 cosine-similarity chunks (`pgvector` HNSW index on `is_active = true`) and top 25 English full-text matches (`tsvector` GIN index via `websearch_to_tsquery`) scoped strictly to `user_id` + `is_active = true` + optional `documentIds`/`docTypes` filters, then merges them using **Reciprocal Rank Fusion** (`1 / (60 + rank)`).
-- **Pre-LLM abstention gate**: If zero chunks return, or if `max(similarityScore) < MIN_RETRIEVAL_SCORE` (`0.22`) with zero lexical hits, DocVault refuses to call the LLM and returns `insufficient_evidence`.
+- **Pre-LLM abstention gate**: If zero chunks return, or if `max(similarityScore) < MIN_RETRIEVAL_SCORE` (`0.22`) with zero lexical hits, ViralLens refuses to call the LLM and returns `insufficient_evidence`.
 - **Post-LLM citation verification**: `GeminiLlmProvider` uses structured JSON output (`responseSchema`). `QaService.verifyCitations` inspects inline `[N]` markers and `citedSourceNumbers`, strips invalid out-of-range references, re-numbers valid citations sequentially `[1..k]`, and converts any non-abstaining answer with zero surviving valid citations into `insufficient_evidence`.
 
 ### 4. Verified Hard Delete (`deletionService.ts`)

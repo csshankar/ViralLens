@@ -1,6 +1,6 @@
 "use client";
 
-import { Citation, DocumentSummary, DocumentVersion } from "@docvault/shared";
+import { Citation, DocumentSummary, DocumentVersion } from "@virallens/shared";
 import {
   BookOpen,
   Download,

@@ -1,4 +1,4 @@
-import { Citation, HardDeleteReceipt } from "@docvault/shared";
+import { Citation, HardDeleteReceipt } from "@virallens/shared";
 import { withTransaction } from "../db/pool";
 import { StorageService } from "./storageService";
 

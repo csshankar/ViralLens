@@ -1,4 +1,4 @@
-import { ParseResult, ParseResultSchema } from "@docvault/shared";
+import { ParseResult, ParseResultSchema } from "@virallens/shared";
 import { env } from "../config/env";
 
 export interface ParserClient {

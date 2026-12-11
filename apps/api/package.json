@@ -1,5 +1,5 @@
 {
-  "name": "@docvault/api",
+  "name": "@virallens/api",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@docvault/shared": "*",
+    "@virallens/shared": "*",
     "@google/genai": "^1.0.0",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",

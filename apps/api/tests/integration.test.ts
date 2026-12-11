@@ -124,13 +124,13 @@ class DeterministicTestLlm implements LlmProvider {
 
 const describeDb = process.env.RUN_DB_TESTS === "true" ? describe : describe.skip;
 
-describeDb("DocVault End-to-End Guarantees (PostgreSQL + pgvector)", () => {
+describeDb("ViralLens End-to-End Guarantees (PostgreSQL + pgvector)", () => {
   let tmpStorage: string;
   let app: ReturnType<typeof createApp>;
 
   beforeAll(async () => {
     await runMigrations();
-    tmpStorage = fs.mkdtempSync(path.join(os.tmpdir(), "docvault-test-"));
+    tmpStorage = fs.mkdtempSync(path.join(os.tmpdir(), "virallens-test-"));
     app = createApp({
       parser: new DeterministicTestParser(),
       embeddings: new DeterministicTestEmbeddings(),

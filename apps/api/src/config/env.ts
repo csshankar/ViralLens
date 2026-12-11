@@ -11,7 +11,7 @@ const EnvSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
-    .default("postgresql://docvault:docvault_dev_password@localhost:5432/docvault"),
+    .default("postgresql://virallens:virallens_dev_password@localhost:5432/virallens"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   JWT_SECRET: z
     .string()

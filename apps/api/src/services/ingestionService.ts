@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DocumentSummary } from "@docvault/shared";
+import { DocumentSummary } from "@virallens/shared";
 import { withTransaction, query } from "../db/pool";
 import { EmbeddingProvider } from "../providers/embedding";
 import { LlmProvider } from "../providers/llm";

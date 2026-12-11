@@ -1,5 +1,5 @@
 {
-  "name": "@docvault/web",
+  "name": "@virallens/web",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@docvault/shared": "*",
+    "@virallens/shared": "*",
     "lucide-react": "^0.475.0",
     "next": "^15.3.1",
     "react": "^19.0.0",

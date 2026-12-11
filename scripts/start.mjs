@@ -252,7 +252,7 @@ async function main() {
 
   // 3. Python parser venv + Shared package build + DB migrations
   const uvicornPath = ensureParserVenv();
-  log("boot", "Building @docvault/shared...");
+  log("boot", "Building @virallens/shared...");
   runNpmSync(["run", "build", "--workspace=packages/shared"], "Build shared package");
 
   log("boot", "Running database migrations...");
@@ -301,9 +301,9 @@ async function main() {
     managedChildren.push(spawnPrefixed("web", npmCmd, ["run", "dev:web"]));
   }
 
-  log("ready", `DocVault Web UI: http://localhost:${webPort}`);
-  log("ready", `DocVault API:    http://localhost:${apiPort}`);
-  log("ready", `DocVault Parser: http://127.0.0.1:${parserPort}`);
+  log("ready", `ViralLens Web UI: http://localhost:${webPort}`);
+  log("ready", `ViralLens API:    http://localhost:${apiPort}`);
+  log("ready", `ViralLens Parser: http://127.0.0.1:${parserPort}`);
   log("ready", "Press Ctrl+C to stop services started by this launcher.");
 
   if (managedChildren.length === 0) {

@@ -36,7 +36,7 @@ export default function LoginPage() {
             <ShieldCheck className="h-5 w-5 text-orange-400" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-ink">Sign in to DocVault</h1>
+            <h1 className="text-lg font-bold text-ink">Sign in to ViralLens</h1>
             <p className="text-xs text-ink-muted">
               Your documents stay strictly isolated to your account.
             </p>

@@ -4,7 +4,7 @@ import {
   DocumentVersion,
   OutlineItem,
   VersionStatus,
-} from "@docvault/shared";
+} from "@virallens/shared";
 import { query } from "../db/pool";
 
 export interface DocumentRow {

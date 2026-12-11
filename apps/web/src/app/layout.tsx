@@ -16,7 +16,7 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DocVault — Private, Grounded Document Q&A",
+  title: "ViralLens — Private, Grounded Document Q&A",
   description:
     "Upload private contracts, policies, manuals, and table-heavy PDFs. Ask questions and verify every answer against its exact source.",
 };

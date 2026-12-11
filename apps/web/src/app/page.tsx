@@ -1,6 +1,6 @@
 "use client";
 
-import { User } from "@docvault/shared";
+import { User } from "@virallens/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Workspace } from "@/components/Workspace";

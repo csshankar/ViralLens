@@ -6,7 +6,7 @@ async function start() {
   await runMigrations();
   const app = createApp();
   app.listen(env.API_PORT, () => {
-    console.log(`[api] DocVault Express API listening on http://localhost:${env.API_PORT}`);
+    console.log(`[api] ViralLens Express API listening on http://localhost:${env.API_PORT}`);
   });
 }
 

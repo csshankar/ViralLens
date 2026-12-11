@@ -5,7 +5,7 @@ import {
   ChatMessage,
   Citation,
   ConversationSummary,
-} from "@docvault/shared";
+} from "@virallens/shared";
 import { env } from "../config/env";
 import { query, withTransaction } from "../db/pool";
 import { LlmProvider, RetrievedSourceForLlm } from "../providers/llm";

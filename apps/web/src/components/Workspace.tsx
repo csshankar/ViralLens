@@ -7,7 +7,7 @@ import {
   DocType,
   DocumentSummary,
   User,
-} from "@docvault/shared";
+} from "@virallens/shared";
 import {
   AlertCircle,
   CheckCircle2,
@@ -217,7 +217,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold tracking-tight text-ink">
-                DocVault
+                ViralLens
               </span>
               <span className="font-mono-meta inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
                 <Lock className="h-2.5 w-2.5" />
@@ -225,7 +225,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
               </span>
             </div>
             <p className="font-mono-meta text-[11px] text-ink-muted">
-              embed:{health?.services.embeddings.model || "embeddinggemma-2"}
+              embed:{health?.services.embeddings.model || "embeddinggemma"}
               {" • "}
               {health?.services.llm.ok ? health.services.llm.detail : "LLM check"}
             </p>
@@ -479,7 +479,7 @@ export function Workspace({ initialUser }: { initialUser: User }) {
                   <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                     Every answer cites the exact document version, page, and table
                     or paragraph it came from. If your documents don&apos;t contain the
-                    answer, DocVault tells you instead of guessing.
+                    answer, ViralLens tells you instead of guessing.
                   </p>
 
                   {starterQuestions.length > 0 && (
