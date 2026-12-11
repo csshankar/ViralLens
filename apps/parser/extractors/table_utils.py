@@ -2,48 +2,57 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 def estimate_tokens(text: str) -> int:
-    # Conservative token approximation (~3.8 chars per token for tables/technical text)
-    if not text:
-        return 1
-    return max(1, math.ceil(len(text) / 3.8))
+    return max(1, math.ceil(len(text) / 3.8)) if text else 1
 
 
 def clean_cell(value: Any) -> str:
     if value is None:
         return ""
-    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
-    text = re.sub(r"\s*\n\s*", " ", text).strip()
-    text = text.replace("|", "\\|")
-    return text
+    text = re.sub(r"\s*\n\s*", " ", str(value).replace("\r\n", "\n").replace("\r", "\n")).strip()
+    return text.replace("|", "\\|")
 
 
 def normalize_table_rows(raw_rows: List[List[Any]]) -> List[List[str]]:
-    if not raw_rows:
-        return []
-    cleaned: List[List[str]] = []
     max_cols = max((len(r) for r in raw_rows if r), default=0)
     if max_cols == 0:
         return []
-    for row in raw_rows:
-        cells = [clean_cell(c) for c in row]
-        while len(cells) < max_cols:
-            cells.append("")
-        if any(c != "" for c in cells):
-            cleaned.append(cells)
-
-    # Drop completely empty columns
-    non_empty_cols = [
-        col_idx
-        for col_idx in range(max_cols)
-        if any(row[col_idx] != "" for row in cleaned)
+    cleaned = [
+        cells
+        for row in raw_rows
+        if any((cells := [clean_cell(c) for c in row] + [""] * (max_cols - len(row)))[:max_cols])
     ]
-    if not non_empty_cols:
-        return []
-    return [[row[c] for c in non_empty_cols] for row in cleaned]
+    cleaned = [r[:max_cols] for r in cleaned]
+    non_empty_cols = [c for c in range(max_cols) if any(row[c] for row in cleaned)]
+    return [[row[c] for c in non_empty_cols] for row in cleaned] if non_empty_cols else []
+
+
+def _emit_table_chunk(
+    content: str,
+    row_count: int,
+    header: List[str],
+    section_path: Optional[str],
+    page_start: Optional[int],
+    page_end: Optional[int],
+    table_title: Optional[str],
+    part: Optional[int] = None,
+) -> Dict[str, Any]:
+    meta: Dict[str, Any] = {"rowCount": row_count, "columnCount": len(header), "headers": header}
+    if part is not None:
+        meta["part"] = part
+    return {
+        "chunkType": "table",
+        "sectionPath": section_path,
+        "pageStart": page_start,
+        "pageEnd": page_end,
+        "tableTitle": table_title,
+        "content": content,
+        "tokenCount": estimate_tokens(content),
+        "metadata": meta,
+    }
 
 
 def chunk_table_rows(
@@ -55,54 +64,34 @@ def chunk_table_rows(
     table_title: Optional[str],
     max_tokens: int = 850,
 ) -> List[Dict[str, Any]]:
-    """
-    Converts a 2D table into one or more self-contained Markdown table chunks.
-    Never splits mid-row, and repeats the header row in every sub-chunk.
-    """
+    """Converts a 2D table into bounded Markdown table chunks repeating the header row."""
     if not rows:
         return []
 
-    header = rows[0]
-    body_rows = rows[1:] if len(rows) > 1 else []
-    separator = ["---"] * len(header)
+    header, body_rows = rows[0], rows[1:]
+    fmt_row = lambda cells: "| " + " | ".join(cells) + " |"
+    header_block = fmt_row(header) + "\n" + fmt_row(["---"] * len(header))
 
-    def fmt_row(cells: List[str]) -> str:
-        return "| " + " | ".join(cells) + " |"
-
-    header_block = fmt_row(header) + "\n" + fmt_row(separator)
-    prefix_parts = []
-    if section_path:
-        prefix_parts.append(f"Section: {section_path}")
-    if table_title:
-        prefix_parts.append(f"Table: {table_title}")
-    if page_start is not None:
-        page_label = (
+    prefix_parts = [
+        f"Section: {section_path}" if section_path else "",
+        f"Table: {table_title}" if table_title else "",
+        (
             f"Page {page_start}"
-            if page_end is None or page_end == page_start
+            if page_start is not None and (page_end is None or page_end == page_start)
             else f"Pages {page_start}-{page_end}"
-        )
-        prefix_parts.append(page_label)
-
+            if page_start is not None
+            else ""
+        ),
+    ]
+    prefix_parts = [p for p in prefix_parts if p]
     context_prefix = f"[{' | '.join(prefix_parts)}]\n" if prefix_parts else ""
     base_tokens = estimate_tokens(context_prefix + header_block)
 
     if not body_rows:
-        content = context_prefix + header_block
         return [
-            {
-                "chunkType": "table",
-                "sectionPath": section_path,
-                "pageStart": page_start,
-                "pageEnd": page_end,
-                "tableTitle": table_title,
-                "content": content,
-                "tokenCount": estimate_tokens(content),
-                "metadata": {
-                    "rowCount": 1,
-                    "columnCount": len(header),
-                    "headers": header,
-                },
-            }
+            _emit_table_chunk(
+                context_prefix + header_block, 1, header, section_path, page_start, page_end, table_title
+            )
         ]
 
     chunks: List[Dict[str, Any]] = []
@@ -113,23 +102,17 @@ def chunk_table_rows(
         row_line = fmt_row(row)
         row_tokens = estimate_tokens(row_line + "\n")
         if current_rows and current_tokens + row_tokens > max_tokens:
-            content = context_prefix + header_block + "\n" + "\n".join(current_rows)
             chunks.append(
-                {
-                    "chunkType": "table",
-                    "sectionPath": section_path,
-                    "pageStart": page_start,
-                    "pageEnd": page_end,
-                    "tableTitle": table_title,
-                    "content": content,
-                    "tokenCount": estimate_tokens(content),
-                    "metadata": {
-                        "rowCount": len(current_rows),
-                        "columnCount": len(header),
-                        "headers": header,
-                        "part": len(chunks) + 1,
-                    },
-                }
+                _emit_table_chunk(
+                    context_prefix + header_block + "\n" + "\n".join(current_rows),
+                    len(current_rows),
+                    header,
+                    section_path,
+                    page_start,
+                    page_end,
+                    table_title,
+                    len(chunks) + 1,
+                )
             )
             current_rows = [row_line]
             current_tokens = base_tokens + row_tokens
@@ -138,25 +121,18 @@ def chunk_table_rows(
             current_tokens += row_tokens
 
     if current_rows:
-        content = context_prefix + header_block + "\n" + "\n".join(current_rows)
         chunks.append(
-            {
-                "chunkType": "table",
-                "sectionPath": section_path,
-                "pageStart": page_start,
-                "pageEnd": page_end,
-                "tableTitle": table_title,
-                "content": content,
-                "tokenCount": estimate_tokens(content),
-                "metadata": {
-                    "rowCount": len(current_rows),
-                    "columnCount": len(header),
-                    "headers": header,
-                    "part": len(chunks) + 1,
-                },
-            }
+            _emit_table_chunk(
+                context_prefix + header_block + "\n" + "\n".join(current_rows),
+                len(current_rows),
+                header,
+                section_path,
+                page_start,
+                page_end,
+                table_title,
+                len(chunks) + 1,
+            )
         )
-
     return chunks
 
 
@@ -166,10 +142,7 @@ def split_prose_paragraphs(
     target_tokens: int = 520,
     overlap_paragraphs: int = 1,
 ) -> List[Dict[str, Any]]:
-    """
-    Splits a list of { text, sectionPath, page } prose paragraphs into bounded chunks
-    preserving section boundaries and page spans.
-    """
+    """Splits {text, sectionPath, page} paragraphs into bounded prose chunks."""
     if not paragraphs:
         return []
 
@@ -182,17 +155,14 @@ def split_prose_paragraphs(
             return
         section_path = items[-1].get("sectionPath")
         pages = [p["page"] for p in items if p.get("page") is not None]
-        page_start = min(pages) if pages else None
-        page_end = max(pages) if pages else None
         body = "\n\n".join(p["text"] for p in items)
-        prefix = f"[Section: {section_path}]\n" if section_path else ""
-        content = prefix + body
+        content = f"[Section: {section_path}]\n{body}" if section_path else body
         chunks.append(
             {
                 "chunkType": "prose",
                 "sectionPath": section_path,
-                "pageStart": page_start,
-                "pageEnd": page_end,
+                "pageStart": min(pages) if pages else None,
+                "pageEnd": max(pages) if pages else None,
                 "tableTitle": None,
                 "content": content,
                 "tokenCount": estimate_tokens(content),
@@ -206,32 +176,22 @@ def split_prose_paragraphs(
             continue
         t_count = estimate_tokens(text)
 
-        # If section changes and buffer already has substantive text, start a fresh chunk
-        if (
-            buf
-            and para.get("sectionPath") != buf[-1].get("sectionPath")
-            and buf_tokens >= 140
-        ):
+        if buf and para.get("sectionPath") != buf[-1].get("sectionPath") and buf_tokens >= 140:
             flush(buf)
-            buf = [para]
-            buf_tokens = t_count
+            buf, buf_tokens = [para], t_count
             continue
 
-        # Handle unusually huge single paragraph by splitting sentences
         if t_count > target_tokens * 1.4:
             if buf:
                 flush(buf)
-                buf = []
-                buf_tokens = 0
-            sentences = re.split(r"(?<=[.!?])\s+", text)
+                buf, buf_tokens = [], 0
             sub: List[str] = []
             sub_toks = 0
-            for sent in sentences:
+            for sent in re.split(r"(?<=[.!?])\s+", text):
                 st = estimate_tokens(sent)
                 if sub and sub_toks + st > target_tokens:
                     flush([{**para, "text": " ".join(sub)}])
-                    sub = [sent]
-                    sub_toks = st
+                    sub, sub_toks = [sent], st
                 else:
                     sub.append(sent)
                     sub_toks += st
@@ -241,9 +201,11 @@ def split_prose_paragraphs(
 
         if buf and buf_tokens + t_count > target_tokens:
             flush(buf)
-            tail = buf[-overlap_paragraphs:] if overlap_paragraphs > 0 else []
-            # Only carry overlap if same section
-            tail = [t for t in tail if t.get("sectionPath") == para.get("sectionPath")]
+            tail = [
+                t
+                for t in (buf[-overlap_paragraphs:] if overlap_paragraphs > 0 else [])
+                if t.get("sectionPath") == para.get("sectionPath")
+            ]
             buf = [*tail, para]
             buf_tokens = sum(estimate_tokens(item["text"]) for item in buf)
         else:
@@ -252,3 +214,73 @@ def split_prose_paragraphs(
 
     flush(buf)
     return chunks
+
+
+class DocumentBuilder:
+    """Shared heading-stack, prose-buffer, and table-emission helper across extractors."""
+
+    def __init__(self) -> None:
+        self.outline: List[Dict[str, Any]] = []
+        self.heading_stack: List[Tuple[int, str]] = []
+        self.prose: List[Dict[str, Any]] = []
+        self.chunks: List[Dict[str, Any]] = []
+        self.table_count = 0
+        self.last_caption: Optional[str] = None
+
+    @property
+    def section_path(self) -> Optional[str]:
+        return " > ".join(h[1] for h in self.heading_stack) if self.heading_stack else None
+
+    def flush_prose(self) -> None:
+        if self.prose:
+            self.chunks.extend(split_prose_paragraphs(self.prose))
+            self.prose = []
+
+    def add_heading(self, level: int, title: str, page: Optional[int]) -> None:
+        lvl = min(6, max(1, level))
+        while self.heading_stack and self.heading_stack[-1][0] >= lvl:
+            self.heading_stack.pop()
+        self.heading_stack.append((lvl, title))
+        self.outline.append({"title": title, "level": lvl, "page": page})
+        self.last_caption = title
+
+    def add_prose(self, text: str, page: Optional[int]) -> None:
+        self.prose.append({"text": text, "sectionPath": self.section_path, "page": page})
+        if len(text) <= 110:
+            self.last_caption = text
+
+    def add_table(
+        self,
+        rows: List[List[str]],
+        page_start: Optional[int],
+        page_end: Optional[int],
+        default_title: Optional[str] = None,
+    ) -> None:
+        if not rows:
+            return
+        self.flush_prose()
+        self.table_count += 1
+        title = default_title or self.last_caption or f"Table {self.table_count}"
+        self.chunks.extend(
+            chunk_table_rows(
+                rows,
+                section_path=self.section_path,
+                page_start=page_start,
+                page_end=page_end,
+                table_title=title,
+            )
+        )
+        self.last_caption = None
+
+    def build(self, page_count: int, warning: Optional[str] = None) -> Dict[str, Any]:
+        self.flush_prose()
+        for idx, ch in enumerate(self.chunks):
+            ch["chunkIndex"] = idx
+        return {
+            "pageCount": max(1, page_count),
+            "tableCount": self.table_count,
+            "isScannedPdf": False,
+            "warning": warning,
+            "outline": self.outline[:80],
+            "chunks": self.chunks,
+        }

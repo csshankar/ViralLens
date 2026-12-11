@@ -1,16 +1,12 @@
 from __future__ import annotations
 
 import statistics
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
-import pymupdf as fitz
 import pdfplumber
+import pymupdf as fitz
 
-from .table_utils import chunk_table_rows, normalize_table_rows, split_prose_paragraphs
-
-
-class ScannedPdfError(Exception):
-    pass
+from .table_utils import DocumentBuilder, normalize_table_rows
 
 
 def _bbox_overlap_ratio(
@@ -21,9 +17,7 @@ def _bbox_overlap_ratio(
     ox0, oy0, ox1, oy1 = outer
     dx = max(0.0, min(ix1, ox1) - max(ix0, ox0))
     dy = max(0.0, min(iy1, oy1) - max(iy0, oy0))
-    inter_area = dx * dy
-    inner_area = max(1e-6, (ix1 - ix0) * (iy1 - iy0))
-    return inter_area / inner_area
+    return (dx * dy) / max(1e-6, (ix1 - ix0) * (iy1 - iy0))
 
 
 def _is_plausible_text_table(rows: List[List[str]]) -> bool:
@@ -32,13 +26,12 @@ def _is_plausible_text_table(rows: List[List[str]]) -> bool:
     col_count = len(rows[0])
     if col_count < 2 or col_count > 16:
         return False
-    avg_cell_len = sum(len(c) for r in rows for c in r) / max(1, len(rows) * col_count)
-    # Reject false-positive tables made of multi-sentence prose columns
+    total_cells = len(rows) * col_count
+    avg_cell_len = sum(len(c) for r in rows for c in r) / max(1, total_cells)
     if avg_cell_len > 95:
         return False
-    non_empty = sum(1 for r in rows for c in r if c != "")
-    density = non_empty / max(1, len(rows) * col_count)
-    return density >= 0.45
+    non_empty = sum(1 for r in rows for c in r if c)
+    return (non_empty / max(1, total_cells)) >= 0.45
 
 
 def extract_pdf(file_path: str) -> Dict[str, Any]:
@@ -46,16 +39,10 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
     page_count = len(doc)
     if page_count == 0:
         doc.close()
-        return {
-            "pageCount": 1,
-            "tableCount": 0,
-            "isScannedPdf": False,
-            "warning": "Empty PDF (0 pages).",
-            "outline": [],
-            "chunks": [],
-        }
+        return DocumentBuilder().build(1, warning="Empty PDF (0 pages).")
 
-    # Estimate median body font size across first up to 15 pages
+    # Single PyMuPDF pass: extract and cache page text dicts while measuring body font size & scanned status.
+    page_dicts: List[Dict[str, Any]] = []
     font_sizes: List[float] = []
     total_chars = 0
     total_images = 0
@@ -64,6 +51,7 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
         page = doc[idx]
         total_images += len(page.get_images(full=False))
         text_dict = page.get_text("dict")
+        page_dicts.append(text_dict)
         for block in text_dict.get("blocks", []):
             if block.get("type") != 0:
                 continue
@@ -75,11 +63,9 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
                         if idx < 15 and span.get("size"):
                             font_sizes.append(float(span["size"]))
 
+    doc.close()
     body_font = statistics.median(font_sizes) if font_sizes else 10.5
-    is_scanned = total_chars < max(40, page_count * 25) and total_images > 0
-
-    if is_scanned:
-        doc.close()
+    if total_chars < max(40, page_count * 25) and total_images > 0:
         return {
             "pageCount": page_count,
             "tableCount": 0,
@@ -89,32 +75,15 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
             "chunks": [],
         }
 
-    outline: List[Dict[str, Any]] = []
-    heading_stack: List[Tuple[int, str]] = []
-    prose_paragraphs: List[Dict[str, Any]] = []
-    raw_chunks: List[Dict[str, Any]] = []
-    table_count = 0
-
-    def current_section_path() -> Optional[str]:
-        if not heading_stack:
-            return None
-        return " > ".join(h[1] for h in heading_stack)
-
+    builder = DocumentBuilder()
     with pdfplumber.open(file_path) as plumber_pdf:
-        for page_idx in range(page_count):
+        for page_idx, text_dict in enumerate(page_dicts):
             page_num = page_idx + 1
-            fitz_page = doc[page_idx]
             plumber_page = plumber_pdf.pages[page_idx]
 
-            # 1. Detect line-based tables first (most reliable)
             found_tables = plumber_page.find_tables(
-                table_settings={
-                    "vertical_strategy": "lines",
-                    "horizontal_strategy": "lines",
-                }
+                table_settings={"vertical_strategy": "lines", "horizontal_strategy": "lines"}
             )
-
-            # Fallback to whitespace/text alignment only if no ruled tables found
             if not found_tables:
                 candidates = plumber_page.find_tables(
                     table_settings={
@@ -124,44 +93,30 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
                         "min_words_horizontal": 2,
                     }
                 )
-                filtered = []
-                for tbl in candidates:
-                    norm = normalize_table_rows(tbl.extract() or [])
-                    if _is_plausible_text_table(norm):
-                        filtered.append(tbl)
-                found_tables = filtered
+                found_tables = [
+                    tbl for tbl in candidates if _is_plausible_text_table(normalize_table_rows(tbl.extract() or []))
+                ]
 
-            table_items: List[Dict[str, Any]] = []
+            elements: List[Dict[str, Any]] = []
             table_bboxes: List[Tuple[float, float, float, float]] = []
             for tbl in found_tables:
                 norm_rows = normalize_table_rows(tbl.extract() or [])
-                if not norm_rows or len(norm_rows) < 2:
+                if len(norm_rows) < 2:
                     continue
                 table_bboxes.append(tbl.bbox)
-                table_items.append(
-                    {
-                        "kind": "table",
-                        "y0": float(tbl.bbox[1]),
-                        "rows": norm_rows,
-                    }
-                )
-
-            # 2. Extract prose blocks excluding blocks overlapping table bboxes
-            text_dict = fitz_page.get_text("dict")
-            page_elements: List[Dict[str, Any]] = list(table_items)
+                elements.append({"kind": "table", "y0": float(tbl.bbox[1]), "x0": float(tbl.bbox[0]), "rows": norm_rows})
 
             for block in text_dict.get("blocks", []):
                 if block.get("type") != 0:
                     continue
                 bbox = tuple(block.get("bbox", (0, 0, 0, 0)))
-                if any(_bbox_overlap_ratio(bbox, tb) > 0.45 for tb in table_bboxes):
+                if table_bboxes and any(_bbox_overlap_ratio(bbox, tb) > 0.45 for tb in table_bboxes):
                     continue
 
                 lines_text: List[str] = []
                 span_sizes: List[float] = []
                 bold_chars = 0
                 total_block_chars = 0
-
                 for line in block.get("lines", []):
                     line_buf = []
                     for span in line.get("spans", []):
@@ -169,11 +124,10 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
                         if s_txt.strip():
                             line_buf.append(s_txt)
                             span_sizes.append(float(span.get("size", body_font)))
-                            total_block_chars += len(s_txt.strip())
-                            flags = int(span.get("flags", 0))
-                            font_name = str(span.get("font", "")).lower()
-                            if (flags & 16) or "bold" in font_name:
-                                bold_chars += len(s_txt.strip())
+                            stripped_len = len(s_txt.strip())
+                            total_block_chars += stripped_len
+                            if (int(span.get("flags", 0)) & 16) or "bold" in str(span.get("font", "")).lower():
+                                bold_chars += stripped_len
                     if line_buf:
                         lines_text.append("".join(line_buf).strip())
 
@@ -188,16 +142,8 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
                     avg_size >= body_font * 1.18
                     or (is_bold and avg_size >= body_font * 0.98 and not block_text.endswith("."))
                 )
-
-                level = 1
-                if avg_size >= body_font * 1.45:
-                    level = 1
-                elif avg_size >= body_font * 1.2:
-                    level = 2
-                else:
-                    level = 3
-
-                page_elements.append(
+                level = 1 if avg_size >= body_font * 1.45 else 2 if avg_size >= body_font * 1.2 else 3
+                elements.append(
                     {
                         "kind": "heading" if is_heading else "prose",
                         "y0": float(bbox[1]),
@@ -207,62 +153,14 @@ def extract_pdf(file_path: str) -> Dict[str, Any]:
                     }
                 )
 
-            # Sort page elements top-to-bottom, left-to-right
-            page_elements.sort(key=lambda el: (round(el["y0"], 1), el.get("x0", 0.0)))
-
-            last_prose_caption: Optional[str] = None
-            for el in page_elements:
+            elements.sort(key=lambda el: (round(el["y0"], 1), el.get("x0", 0.0)))
+            builder.last_caption = None
+            for el in elements:
                 if el["kind"] == "heading":
-                    lvl = el["level"]
-                    heading_text = el["text"]
-                    while heading_stack and heading_stack[-1][0] >= lvl:
-                        heading_stack.pop()
-                    heading_stack.append((lvl, heading_text))
-                    outline.append(
-                        {"title": heading_text, "level": lvl, "page": page_num}
-                    )
-                    last_prose_caption = heading_text
+                    builder.add_heading(el["level"], el["text"], page_num)
                 elif el["kind"] == "prose":
-                    prose_paragraphs.append(
-                        {
-                            "text": el["text"],
-                            "sectionPath": current_section_path(),
-                            "page": page_num,
-                        }
-                    )
-                    if len(el["text"]) <= 110:
-                        last_prose_caption = el["text"]
-                elif el["kind"] == "table":
-                    # Flush preceding prose before emitting table chunk so reading order stays clean
-                    if prose_paragraphs:
-                        raw_chunks.extend(split_prose_paragraphs(prose_paragraphs))
-                        prose_paragraphs = []
-                    table_count += 1
-                    caption = last_prose_caption or f"Table {table_count}"
-                    raw_chunks.extend(
-                        chunk_table_rows(
-                            el["rows"],
-                            section_path=current_section_path(),
-                            page_start=page_num,
-                            page_end=page_num,
-                            table_title=caption,
-                        )
-                    )
-                    last_prose_caption = None
+                    builder.add_prose(el["text"], page_num)
+                else:
+                    builder.add_table(el["rows"], page_num, page_num)
 
-    if prose_paragraphs:
-        raw_chunks.extend(split_prose_paragraphs(prose_paragraphs))
-
-    doc.close()
-
-    for idx, ch in enumerate(raw_chunks):
-        ch["chunkIndex"] = idx
-
-    return {
-        "pageCount": page_count,
-        "tableCount": table_count,
-        "isScannedPdf": False,
-        "warning": None,
-        "outline": outline[:80],
-        "chunks": raw_chunks,
-    }
+    return builder.build(page_count)
